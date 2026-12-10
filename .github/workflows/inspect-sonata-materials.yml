@@ -16,7 +16,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install inspection tools
-        run: python -m pip install --upgrade pip trimesh numpy
+        run: python -m pip install --upgrade pip trimesh numpy pillow
       - name: Inspect source OBJ, UVs and materials
         run: python tools/inspect_sonata_materials.py
       - uses: actions/upload-artifact@v4
