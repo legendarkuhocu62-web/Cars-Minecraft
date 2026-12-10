@@ -23,7 +23,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install geometry tooling
-        run: python -m pip install --upgrade pip trimesh numpy
+        run: python -m pip install --upgrade pip trimesh numpy pillow
       - name: Generate Bedrock prototype
         run: |
           python tools/build_bedrock_prototype.py "source/Hyundai Sonata 2024 (1).zip" --out build/bedrock-prototype --pitch 100 --max-cubes 1800
