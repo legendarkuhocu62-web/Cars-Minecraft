@@ -22,7 +22,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: sonata-source-material-report
-          path: build/sonata-source-material-report.json
+          path: |
+            build/sonata-source-material-report.json
+            build/sonata-texture-contact-sheet.jpg
           if-no-files-found: error
           retention-days: 30
 
