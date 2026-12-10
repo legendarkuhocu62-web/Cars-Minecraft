@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Build a smooth-mesh Bedrock entity experiment from the supplied Sonata OBJ.
-
-This deliberately tests the legacy poly_mesh path instead of voxelizing the car.
-It is an import/compatibility experiment, not yet a drivable vehicle.
-"""
+"""Build a Bedrock entity poly-mesh compatibility experiment from the supplied Sonata OBJ."""
 from __future__ import annotations
 import json, zipfile, io, uuid
 from pathlib import Path
@@ -46,17 +42,16 @@ def main():
     bounds = mesh.bounds
     mid = (bounds[0] + bounds[1]) / 2
     floor = bounds[0, 1]
-    # Source OBJ is millimeter-scaled. Keep its long axis along X and vertical Y.
     vertices = mesh.vertices.copy()
     vertices[:, 0] = (vertices[:, 0] - mid[0]) * SCALE
     vertices[:, 1] = (vertices[:, 1] - floor) * SCALE
     vertices[:, 2] = (vertices[:, 2] - mid[2]) * SCALE
     normals = mesh.vertex_normals.copy()
     faces = mesh.faces.astype(int)
-    # The poly_mesh schema indexes position/normal/UV per face corner.
-    # A neutral placeholder UV is used for this geometry compatibility test;
-    # texture atlas mapping is a separate follow-up step.
+    # Each triangle corner stores [position index, normal index, UV index].
     polys = [[[int(v), int(v), int(v)] for v in face] for face in faces]
+    # Bedrock's bone.poly_mesh is the mesh object itself. Do not wrap it
+    # in an extra named "body" object: the engine expects "polys" directly here.
     poly_mesh = {
         "normalized_uvs": True,
         "positions": np.round(vertices, 5).tolist(),
@@ -76,7 +71,7 @@ def main():
             },
             "bones": [{
                 "name": "root", "pivot": [0, 0, 0],
-                "poly_mesh": {"body": poly_mesh}
+                "poly_mesh": poly_mesh
             }]
         }]
     }
@@ -131,11 +126,10 @@ def main():
     (OUT / "poly-mesh-report.json").write_text(json.dumps({
       "source_faces":original_faces,"export_faces":len(faces),"vertices":len(vertices),
       "dimensions_blocks":np.round(extent,3).tolist(),
-      "geometry_method":"Bedrock poly_mesh (deprecated compatibility experiment)",
+      "geometry_method":"Bedrock poly_mesh direct bone child (compatibility experiment)",
       "texture":"temporary solid-color placeholder",
       "status":"Generated; must be imported into Minecraft 1.21.2.02 to verify rendering."
     }, indent=2))
-    # .mcaddon is a ZIP containing the two pack archives.
     with zipfile.ZipFile(OUT / "Sonata-PolyMesh-Test.mcaddon", "w", zipfile.ZIP_DEFLATED) as addon:
       for pack, arcname in [(rp, "Sonata-PolyMesh-Test-RP.mcpack"), (bp, "Sonata-PolyMesh-Test-BP.mcpack")]:
         temp = io.BytesIO()
