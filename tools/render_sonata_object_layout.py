@@ -42,3 +42,5 @@ for ax,(a,b,title) in zip(axs,views):
 Path("build").mkdir(exist_ok=True)
 fig.savefig("build/sonata-object-layout.png",dpi=180)
 print("Rendered orthographic maps for",len(groups),"separate OBJ objects.")
+
+# Trigger cloud orthographic render.
