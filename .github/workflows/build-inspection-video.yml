@@ -1,0 +1,57 @@
+name: Build Sonata inspection video
+
+on:
+  push:
+    paths:
+      - ".github/workflows/build-inspection-video.yml"
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "GitHub Actions run ID containing sonata-parts-3d-inspection"
+        required: true
+        default: "48669197041"
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download 3D inspection images
+        uses: actions/download-artifact@v4
+        with:
+          name: sonata-parts-3d-inspection
+          path: frames
+          run-id: ${{ inputs.source_run_id || '48669197041' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create MP4 slideshow
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          mkdir -p output
+          : > frames.txt
+          for f in $(find frames -maxdepth 1 -type f -name 'parts-3d-*.png' | sort -V); do
+            printf "file '%s'\n" "$PWD/$f" >> frames.txt
+            printf "duration 2.4\n" >> frames.txt
+          done
+          last=$(find frames -maxdepth 1 -type f -name 'parts-3d-*.png' | sort -V | tail -n 1)
+          test -n "$last"
+          printf "file '%s'\n" "$PWD/$last" >> frames.txt
+          ffmpeg -y -f concat -safe 0 -i frames.txt \
+            -vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p" \
+            -r 25 -c:v libx264 -preset veryfast -crf 24 -movflags +faststart \
+            output/Hyundai-Sonata-3D-inspection.mp4
+          cp frames/parts-3d-01.png output/preview-first-frame.png
+
+      - name: Upload video beside inspection images
+        uses: actions/upload-artifact@v4
+        with:
+          name: sonata-3d-inspection-video
+          path: output/
+          if-no-files-found: error
+          retention-days: 90
