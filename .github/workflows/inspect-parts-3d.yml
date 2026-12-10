@@ -1,0 +1,33 @@
+name: Inspect Sonata parts in 3D views
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "tools/inspect_parts_3d.py"
+      - ".github/workflows/inspect-parts-3d.yml"
+      - "source/**"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install plotting libraries
+        run: python -m pip install numpy matplotlib
+      - name: Render three orthographic views per object
+        run: |
+          mkdir -p reports/parts-3d
+          python tools/inspect_parts_3d.py "source/Hyundai Sonata 2024 (1).zip" --out reports/parts-3d
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonata-parts-3d-inspection
+          path: reports/parts-3d/
+          if-no-files-found: error
+          retention-days: 90
