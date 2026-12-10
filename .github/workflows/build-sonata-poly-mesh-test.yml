@@ -21,6 +21,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install mesh tools
+        # SciPy is required by trimesh.fix_normals() for connected-component analysis.
         run: python -m pip install --upgrade pip trimesh numpy scipy pillow fast-simplification
       - name: Build smooth poly-mesh entity test
         run: python tools/build_sonata_poly_mesh_test.py
