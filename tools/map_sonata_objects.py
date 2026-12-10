@@ -45,3 +45,5 @@ Path("build/sonata-object-bounds.json").write_text(json.dumps(rows,indent=2))
 print("Objects mapped:",len(rows))
 for r in sorted(rows,key=lambda x:x["faces"],reverse=True)[:20]:
     print(r["object"],"faces",r["faces"],"size",tuple(round(r[k],1) for k in ("size_x","size_y","size_z")),"center",tuple(round(r[k],1) for k in ("center_x","center_y","center_z")))
+
+# Trigger cloud mapping workflow.
