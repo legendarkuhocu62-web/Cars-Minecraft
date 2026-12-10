@@ -21,7 +21,6 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install mesh tools
-        # SciPy is required by trimesh.fix_normals() for connected-component analysis.
         run: python -m pip install --upgrade pip trimesh numpy scipy pillow fast-simplification
       - name: Build smooth poly-mesh entity test
         run: python tools/build_sonata_poly_mesh_test.py
@@ -34,13 +33,15 @@ jobs:
           report = json.loads((root / "poly-mesh-report.json").read_text())
           geo = json.loads((root / "resource_pack/models/entity/sonata.geo.json").read_text())
           bone = geo["minecraft:geometry"][0]["bones"][0]
-          pm = bone["poly_mesh"]["body"]
+          pm = bone["poly_mesh"]
+          assert "polys" in pm, "Bedrock requires polys directly inside bone.poly_mesh"
+          assert "body" not in pm, "Do not nest poly_mesh under an extra named child"
           assert len(pm["positions"]) == len(pm["normals"]) == len(pm["uvs"])
           assert len(pm["polys"]) > 1000
-          assert all(len(face) == 3 for face in pm["polys"])
+          assert all(len(face) == 3 and all(len(corner) == 3 for corner in face) for face in pm["polys"])
           with zipfile.ZipFile(root / "Sonata-PolyMesh-Test.mcaddon") as z:
               assert len(z.namelist()) == 2
-          print("Validated:", report)
+          print("Validated direct Bedrock poly_mesh:", report)
           PY
       - uses: actions/upload-artifact@v4
         with:
