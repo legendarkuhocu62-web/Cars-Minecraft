@@ -51,3 +51,5 @@ report={
 Path("build").mkdir(exist_ok=True)
 Path("build/sonata-source-material-report.json").write_text(json.dumps(report,indent=2))
 print(json.dumps({"obj_counts":counts,"mtl_text":mtl,"textures":report["textures"],"parts":parts[:100]},indent=2))
+
+# Trigger source inspection workflow after workflow registration.
