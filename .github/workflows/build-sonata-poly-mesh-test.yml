@@ -1,0 +1,49 @@
+name: Build Sonata poly-mesh mob test
+
+on:
+  push:
+    paths:
+      - "tools/build_sonata_poly_mesh_test.py"
+      - "source/**"
+      - ".github/workflows/build-sonata-poly-mesh-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install mesh tools
+        run: python -m pip install --upgrade pip trimesh numpy pillow fast-simplification
+      - name: Build smooth poly-mesh entity test
+        run: python tools/build_sonata_poly_mesh_test.py
+      - name: Validate addon structure and geometry
+        run: |
+          python - <<'PY'
+          import json, zipfile
+          from pathlib import Path
+          root = Path("build/sonata-poly-mesh-test")
+          report = json.loads((root / "poly-mesh-report.json").read_text())
+          geo = json.loads((root / "resource_pack/models/entity/sonata.geo.json").read_text())
+          bone = geo["minecraft:geometry"][0]["bones"][0]
+          pm = bone["poly_mesh"]["body"]
+          assert len(pm["positions"]) == len(pm["normals"]) == len(pm["uvs"])
+          assert len(pm["polys"]) > 1000
+          assert all(len(face) == 3 for face in pm["polys"])
+          with zipfile.ZipFile(root / "Sonata-PolyMesh-Test.mcaddon") as z:
+              assert len(z.namelist()) == 2
+          print("Validated:", report)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonata-poly-mesh-mob-test
+          path: build/sonata-poly-mesh-test/
+          if-no-files-found: error
+          retention-days: 90
