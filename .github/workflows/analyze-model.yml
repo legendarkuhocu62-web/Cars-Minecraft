@@ -1,0 +1,35 @@
+name: Analyze Hyundai Sonata model
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "source/**"
+      - "tools/**"
+      - ".github/workflows/analyze-model.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Analyze source archive
+        run: |
+          python tools/analyze_model.py "source/Hyundai Sonata 2024 (1).zip" --output reports/model-analysis.md
+
+      - name: Upload analysis report
+        uses: actions/upload-artifact@v4
+        with:
+          name: sonata-model-analysis
+          path: reports/model-analysis.md
+          if-no-files-found: error
