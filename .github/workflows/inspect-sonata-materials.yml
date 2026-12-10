@@ -25,3 +25,5 @@ jobs:
           path: build/sonata-source-material-report.json
           if-no-files-found: error
           retention-days: 30
+
+# Re-run inspection on workflow registration.
