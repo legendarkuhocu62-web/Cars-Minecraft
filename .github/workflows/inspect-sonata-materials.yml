@@ -27,3 +27,5 @@ jobs:
           retention-days: 30
 
 # Re-run inspection on workflow registration.
+
+# Re-run after expanded OBJ inspection logic.
