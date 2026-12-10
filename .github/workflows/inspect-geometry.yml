@@ -1,0 +1,29 @@
+name: Inspect Sonata geometry
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "source/**"
+      - "tools/inspect_geometry.py"
+      - ".github/workflows/inspect-geometry.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Inspect OBJ geometry
+        run: python tools/inspect_geometry.py "source/Hyundai Sonata 2024 (1).zip" --out reports/geometry
+      - name: Upload geometry report
+        uses: actions/upload-artifact@v4
+        with:
+          name: sonata-geometry-inspection
+          path: reports/geometry/
+          if-no-files-found: error
