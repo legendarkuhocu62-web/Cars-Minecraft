@@ -122,7 +122,6 @@ def material(kind, textures):
         "glass": ([28, 52, 68, 170], .12, .18),
         "unclassified": ([92, 101, 110, 255], .18, .62),
     }
-    c, m, r = colors[kind]
     if kind == "tire_sidewall":
         return trimesh.visual.material.PBRMaterial(
             name="Toyo sidewall lettering decal (masked; no scratches)",
@@ -132,6 +131,7 @@ def material(kind, textures):
             roughnessFactor=0.94,
             alphaMode="BLEND",
         )
+    c, m, r = colors[kind]
     if kind == "tire":
         return trimesh.visual.material.PBRMaterial(
             name="Clean matte black automotive rubber",
@@ -142,9 +142,9 @@ def material(kind, textures):
     if kind == "rim":
         return trimesh.visual.material.PBRMaterial(
             name="Clean silver alloy wheel finish (no unverified radial maps)",
-            baseColorFactor=[132, 143, 153, 255],
-            metallicFactor=0.38,
-            roughnessFactor=0.46,
+            baseColorFactor=[180, 190, 200, 255],
+            metallicFactor=0.82,
+            roughnessFactor=0.27,
         )
     if kind == "glass":
         return trimesh.visual.material.PBRMaterial(
@@ -152,7 +152,7 @@ def material(kind, textures):
             baseColorFactor=c,
             metallicFactor=m,
             roughnessFactor=r,
-            alphaMode="OPAQUE",
+            alphaMode="BLEND",
             doubleSided=True,
         )
     return trimesh.visual.material.PBRMaterial(
