@@ -7,7 +7,7 @@ import numpy as np
 SRC=Path("source/Hyundai Sonata 2024 (1).zip")
 OUT=Path("build/sonata-window-geometry-audit")
 OUT.mkdir(parents=True,exist_ok=True)
-TARGET={f"desirefx_me_{i:03d}" for i in range(70,82)}
+TARGET={f"desirefx_me_{i:03d}" for i in range(70,82)} | {"desirefx_me_027"}
 with zipfile.ZipFile(SRC) as z:
     obj=next(n for n in z.namelist() if n.lower().endswith(".obj"))
     vertices=[]; uvs=[]; groups={}; active=None
