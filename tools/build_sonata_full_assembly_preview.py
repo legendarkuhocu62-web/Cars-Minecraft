@@ -281,7 +281,7 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
             xhi=min(top[:,0].max(),bottom[:,0].max())
             if xhi-xlo<1.2:
                 raise RuntimeError(f"Insufficient overlap for {label} window boundary on side {side}")
-            xs=np.linspace(xlo,xhi,160)
+            xs=np.linspace(xlo,xhi,320)
             top3=np.column_stack([xs,np.interp(xs,top[:,0],top[:,1]),np.interp(xs,top[:,0],top[:,2])])
             bot3=np.column_stack([xs,np.interp(xs,bottom[:,0],bottom[:,1]),np.interp(xs,bottom[:,0],bottom[:,2])])
             polygon3=np.vstack([top3,bot3[::-1]])
@@ -289,10 +289,10 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
             fit_xy=polygon3[:,:2]
             fit_z=polygon3[:,2]
             try:
-                surface=RBFInterpolator(fit_xy,fit_z,kernel="thin_plate_spline",smoothing=1e-5,degree=1)
+                surface=RBFInterpolator(fit_xy,fit_z,kernel="thin_plate_spline",smoothing=5e-5,degree=1)
             except Exception as exc:
                 raise RuntimeError(f"Could not fit {label} side glass: {exc}")
-            lo=polygon.min(0); hi=polygon.max(0); spacing=0.035
+            lo=polygon.min(0); hi=polygon.max(0); spacing=0.022
             gx=np.linspace(lo[0],hi[0],max(3,int(np.ceil((hi[0]-lo[0])/spacing))+1))
             gy=np.linspace(lo[1],hi[1],max(3,int(np.ceil((hi[1]-lo[1])/spacing))+1))
             grid=np.array([(x,y) for x in gx for y in gy],dtype=np.float64)
@@ -303,12 +303,26 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
             all_xy=np.vstack([polygon,inner])
             all_z=np.concatenate([polygon3[:,2],iz])
             faces=Delaunay(all_xy).simplices
-            keep=points_inside_polygon(all_xy[faces].mean(axis=1),polygon)
+            # Keep only triangles fully inside the aperture. Centroid-only
+            # clipping produced serrated overhangs along the window frame.
+            inside_vertices=points_inside_polygon(all_xy,polygon)
+            for ei in range(len(polygon)):
+                a=polygon[ei]; b=polygon[(ei+1)%len(polygon)]; ab=b-a
+                den=float(np.dot(ab,ab))
+                if den<=1e-15: continue
+                t=np.clip(((all_xy-a)@ab)/den,0.0,1.0)
+                dist=np.linalg.norm(all_xy-(a+t[:,None]*ab),axis=1)
+                inside_vertices |= dist<1e-5
+            keep=points_inside_polygon(all_xy[faces].mean(axis=1),polygon) & np.all(inside_vertices[faces],axis=1)
             faces=faces[keep]
-            if len(faces)<250:
+            if len(faces)<500:
                 raise RuntimeError(f"Window surface too sparse for {label} side {side}: {len(faces)} triangles")
             vertices=np.column_stack([all_xy,all_z])
-            vertices[:,2]+=side*0.003
+            yc=(vertices[:,1].min()+vertices[:,1].max())/2.0
+            vertices[:,1]=yc+(vertices[:,1]-yc)*0.97
+            xc=(vertices[:,0].min()+vertices[:,0].max())/2.0
+            vertices[:,0]=xc+(vertices[:,0]-xc)*0.995
+            vertices[:,2]+=side*0.40
             pane=trimesh.Trimesh(vertices=vertices,faces=faces,process=False)
             if side<0:
                 pane.faces=pane.faces[:,::-1]
