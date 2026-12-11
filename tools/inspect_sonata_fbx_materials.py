@@ -44,6 +44,9 @@ info = subprocess.run(["assimp", "info", str(fbx_path)], text=True, stdout=subpr
 gltf_path = out / "sonata-uv-inspection.gltf"
 export = subprocess.run(["assimp", "export", str(fbx_path), str(gltf_path), "-f", "gltf"], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
 uv_summary = {"export_exit_code": export.returncode, "export_log": export.stdout[-3000:], "meshes": [], "uv_accessor_count": 0}
+glb_path = out / "sonata-fbx-uv-preserved.glb"
+glb_export = subprocess.run(["assimp", "export", str(fbx_path), str(glb_path), "-f", "glb2"], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
+glb_summary = {"exit_code": glb_export.returncode, "log": glb_export.stdout[-3000:], "bytes": glb_path.stat().st_size if glb_path.exists() else 0}
 if export.returncode == 0 and gltf_path.exists():
     gltf = json.loads(gltf_path.read_text(encoding="utf-8"))
     accessors = gltf.get("accessors", [])
@@ -63,8 +66,9 @@ summary = {
     "assimp_exit_code": info.returncode,
     "assimp_nodes_meshes_materials": [line.strip() for line in info.stdout.splitlines() if any(k in line for k in ("Nodes:", "Meshes:", "Materials:", "Textures (embed.):", "Vertices:", "Faces:"))],
     "uv_inspection": uv_summary,
+    "glb_export": glb_summary,
 }
 (out / "sonata-texture-uv-summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
 print(json.dumps(summary, indent=2))
-if info.returncode or export.returncode:
+if info.returncode or export.returncode or glb_export.returncode:
     raise SystemExit(1)
