@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Export every OBJ group from the original Sonata archive in one shared coordinate frame."""
-import json, zipfile, struct
+import json, zipfile, struct, io
 from pathlib import Path
 import numpy as np
 import trimesh
+from PIL import Image, ImageOps, ImageEnhance
 
 SRC = Path("source/Hyundai Sonata 2024 (1).zip")
 OUT = Path("build/sonata-full-assembly")
@@ -55,7 +56,33 @@ KNOWN = {
     "desirefx_me_043": ("tire_3", "tire"),
     "desirefx_me_047": ("tire_4", "tire"),
 }
-def material(kind):
+def load_source_textures(z, names):
+    by_base = {Path(n).name.lower(): n for n in names}
+    def read_image(base):
+        path = by_base.get(base.lower())
+        if not path:
+            return None
+        return Image.open(io.BytesIO(z.read(path))).convert("RGB")
+    tire_src = read_image("Toyo_Proxes_CT01.jpg")
+    tire_decal = None
+    if tire_src is not None:
+        gray = ImageOps.autocontrast(ImageOps.grayscale(tire_src), cutoff=2)
+        gray = ImageEnhance.Contrast(gray).enhance(1.35)
+        decal = ImageOps.invert(gray)
+        tire_decal = Image.merge("RGB", (decal, decal, decal))
+    diffuse = read_image("diffuse.jpg")
+    normal = read_image("normal.jpg")
+    specular = read_image("specular.jpg")
+    mr = None
+    if specular is not None:
+        metal = ImageOps.grayscale(specular)
+        rough = Image.new("L", metal.size, 150)
+        zero = Image.new("L", metal.size, 0)
+        mr = Image.merge("RGB", (zero, rough, metal))
+    return {"tire_sidewall": tire_decal, "rim_diffuse": diffuse,
+            "rim_normal": normal, "rim_mr": mr}
+
+def material(kind, textures):
     colors = {
         "body": ([145, 158, 170, 255], .28, .42),
         "cabin": ([34, 38, 42, 255], .04, .86),
@@ -114,6 +141,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(SRC) as z:
         obj = next(n for n in z.namelist() if n.lower().endswith(".obj"))
+        textures = load_source_textures(z, z.namelist())
         V, UV, VN, groups = [], [], [], {}
         active = None
         for raw in z.open(obj):
@@ -186,7 +214,7 @@ def main():
         else:
             mesh.vertex_normals=mesh.vertex_normals
         if missing == 0:
-            mesh.visual=trimesh.visual.texture.TextureVisuals(uv=np.asarray(outuv,dtype=np.float32),material=material(kind))
+            mesh.visual=trimesh.visual.texture.TextureVisuals(uv=np.asarray(outuv,dtype=np.float32),material=material(kind, textures))
         else:
             # Even a uniform-color part without source UVs must keep a glTF
             # PBR material. ColorVisuals exported these no-UV meshes with
@@ -215,7 +243,19 @@ def main():
     preview_glb=patch_glb_glass_alpha(preview_scene.export(file_type="glb"))
     (OUT/"sonata-all-76-groups-mobile-raw.glb").write_bytes(preview_glb)
     result={
-        "source_obj":obj,"source_group_count":len(groups),"mobile_lod_profile":"100% source geometry for every OBJ group; no mesh decimation; original side-window pane meshes retained; visible silver PBR body paint, translucent glazing, dark window dividers; Draco compression in CI",
+        "source_obj":obj,"source_group_count":len(groups),
+        "source_texture_policy":{
+            "applied":{"Toyo_Proxes_CT01.jpg":"four tire groups only; white page converted to dark rubber with subdued sidewall lettering",
+                       "diffuse.jpg":"four alloy rim groups",
+                       "normal.jpg":"four alloy rim groups",
+                       "specular.jpg":"converted to glTF metallic-roughness map for four alloy rim groups"},
+            "excluded":{"Scratches.jpg":"user requested no scratches",
+                        "ottone_big_s.jpg":"grunge/scratch-like map; excluded for a clean finish",
+                        "number.jpg":"foreign Greek plate artwork; not applied",
+                        "unnamed.jpg":"foreign UK plate artwork; not applied",
+                        "bump.jpg":"not layered over the supplied normal map"},
+            "diffuse_and_surface_maps_not_used_on_body":"The supplied radial pattern is a brushed-metal map, not a factory body-paint texture."
+        },"mobile_lod_profile":"100% source geometry for every OBJ group; no mesh decimation; original side-window pane meshes retained; visible silver PBR body paint, translucent glazing, dark window dividers; Draco compression in CI",
         "exported_group_count":len(report),"total_triangles":sum(x["triangles"] for x in report),
         "body_length_source_units":float(xmax-xmin),"target_body_length":TARGET_LENGTH,
         "scale":scale,"origin_source_units":origin.tolist(),
@@ -230,7 +270,8 @@ def main():
             "Four repeated wheel-inner groups 003/009/015/021 receive a darker cast-iron rotor finish. Additional repeated wheel-area groups 004-007, 010-013, 016-019 and 022-025 receive provisional dark brake-hardware / metallic-detail finishes; exact caliper-vs-bracket sub-part identity is not proven by OBJ names.",
             "Groups 062 and 063 are paired mirror-position meshes; 063 is assigned the housing finish and 062 a provisional reflective mirror-glass finish. Their exact sub-part boundaries remain to be confirmed in the Android viewer.",
             "Groups 027, 067 and 075 are kept as painted exterior/roof panels, never glass. Group 051 contains the original paired side-window glazing meshes and is assigned the tinted glass material. Groups 053 and 076 remain rear and front windshield glazing candidates. Group 074 is dark window divider/trim.",
-            "Preview uses provisional PBR paint and near-black matte opaque tint; original OBJ MTL has no linked texture maps, so factory paint and exact source glass textures are not recovered.",
+            "Body paint, cabin, glass, lamps and trim use clean material assignments; the supplied radial diffuse/normal/specular set is used only on alloy rims and the Toyo graphic only on tire sidewalls.",
+            "The original OBJ MTL does not link the supplied images to semantic vehicle parts. Texture assignments are deliberate manual assignments, not recovered factory material slots.",
             "This is a full-assembly inspection GLB, not a Minecraft addon.",
             "The original source ZIP is read-only."
         ]
