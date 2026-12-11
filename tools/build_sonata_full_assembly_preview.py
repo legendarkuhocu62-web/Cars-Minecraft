@@ -10,10 +10,13 @@ OUT = Path("build/sonata-full-assembly")
 TARGET_LENGTH = 16.0
 KNOWN = {
     "desirefx_me_027": ("main_body_shell", "body"),
+    "desirefx_me_067": ("roof_outer_panel", "body"),
     # Roof is a separate large exterior panel. Keep it painted, never glass.
     "desirefx_me_075": ("roof_panel", "body"),
     # Transparent glazing candidates identified as thin curved panes.
-    "desirefx_me_074": ("side_window_glazing_candidate", "glass"),
+    "desirefx_me_051": ("side_window_glass", "glass"),
+    "desirefx_me_053": ("rear_windshield_glass", "glass"),
+    "desirefx_me_074": ("window_divider_and_frame", "window_trim"),
     "desirefx_me_076": ("windshield_glazing_candidate", "glass"),
     # Four repeated brake-area hardware sets around the wheel centers.
     # Kept as separate candidate parts; no UVs on most of these groups.
@@ -34,7 +37,8 @@ KNOWN = {
     "desirefx_me_024": ("brake_hardware_4b", "brake_hardware"),
     "desirefx_me_025": ("brake_hardware_4c", "brake_hardware"),
     # Two small mirrored parts at the side-mirror positions (no source UVs).
-    "desirefx_me_062": ("side_mirror_housings_candidate", "mirror_housing"),
+    "desirefx_me_062": ("side_mirror_glass_candidate", "mirror_glass"),
+    "desirefx_me_063": ("side_mirror_housings", "mirror_housing"),
     # Four matching circular wheel-inner meshes (~317.5 x 317.5 x 55.4 source
     # units). Treat as brake-rotor candidates: cast-iron steel, not body gray.
     "desirefx_me_003": ("brake_rotor_1", "brake_rotor"),
@@ -53,7 +57,7 @@ KNOWN = {
 }
 def material(kind):
     colors = {
-        "body": ([155, 169, 180, 255], .72, .26),
+        "body": ([205, 215, 225, 255], .92, .18),
         "cabin": ([34, 38, 42, 255], .04, .86),
         "rim": ([180, 188, 195, 255], .88, .25),
         "tire": ([24, 26, 28, 255], 0.0, .98),
@@ -61,8 +65,10 @@ def material(kind):
         "brake_rotor": ([78, 82, 86, 255], .68, .68),
         "brake_hardware": ([43, 47, 51, 255], .28, .76),
         "metal_detail": ([155, 162, 168, 255], .82, .34),
-        "mirror_housing": ([150, 164, 174, 255], .72, .29),
-        "glass": ([42, 67, 82, 205], .18, .12),
+        "mirror_housing": ([190, 200, 210, 255], .88, .2),
+        "mirror_glass": ([100, 145, 165, 220], .78, .14),
+        "window_trim": ([28, 34, 40, 255], .12, .72),
+        "glass": ([22, 58, 82, 155], .22, .10),
         "unclassified": ([125, 135, 145, 255], .35, .58),
     }
     c, m, r = colors[kind]
@@ -209,7 +215,7 @@ def main():
     preview_glb=patch_glb_glass_alpha(preview_scene.export(file_type="glb"))
     (OUT/"sonata-all-76-groups-mobile-raw.glb").write_bytes(preview_glb)
     result={
-        "source_obj":obj,"source_group_count":len(groups),"mobile_lod_profile":"100% source geometry for every OBJ group; no mesh decimation; source OBJ normals preserved; opaque provisional PBR materials; Draco compression in CI",
+        "source_obj":obj,"source_group_count":len(groups),"mobile_lod_profile":"100% source geometry for every OBJ group; no mesh decimation; source OBJ normals preserved; visible silver PBR body paint, translucent glazing on identified window surfaces, dark window dividers; Draco compression in CI",
         "exported_group_count":len(report),"total_triangles":sum(x["triangles"] for x in report),
         "body_length_source_units":float(xmax-xmin),"target_body_length":TARGET_LENGTH,
         "scale":scale,"origin_source_units":origin.tolist(),
@@ -218,13 +224,13 @@ def main():
         "mobile_lod_triangles":sum(len(g.faces) for g in preview_scene.geometry.values()),
         "mobile_lod_bytes_uncompressed":len(preview_glb),
         "mobile_lod_target_max_bytes":25*1024*1024,
-        "mobile_lod_policy":{"all_groups_ratio":1.0,"method":"preserve every source triangle and vertex; preserve source vertex normals; opaque provisional PBR materials; Draco compression only; no geometric simplification","source_master_modified":False},
+        "mobile_lod_policy":{"all_groups_ratio":1.0,"method":"preserve every source triangle and vertex; preserve source vertex normals; high-contrast provisional silver PBR paint and tinted glazing; Draco compression only; no geometric simplification","source_master_modified":False},
         "limitations":[
             "All OBJ groups are included, but object names are not reliable semantic labels.",
             "Four repeated wheel-inner groups 003/009/015/021 receive a darker cast-iron rotor finish. Additional repeated wheel-area groups 004-007, 010-013, 016-019 and 022-025 receive provisional dark brake-hardware / metallic-detail finishes; exact caliper-vs-bracket sub-part identity is not proven by OBJ names.",
-            "Group 062 is a pair of small side-mirror-position meshes with no UVs; it receives a body-color metallic mirror-housing candidate material. A separate mirror-glass mesh has not been positively identified.",
-            "Group 075 is explicitly retained as the painted roof panel, not glass. Groups 074 and 076 receive a translucent tinted-glazing candidate material based on their thin pane-like geometry; exact windshield/side-window assignment still needs visual confirmation."
-            "Preview uses opaque provisional PBR materials; original OBJ MTL has no linked texture maps, so final factory paint and glass materials still require texture recovery and part identification.",
+            "Groups 062 and 063 are paired mirror-position meshes; 063 is assigned the housing finish and 062 a provisional reflective mirror-glass finish. Their exact sub-part boundaries remain to be confirmed in the Android viewer.",
+            "Groups 027, 067 and 075 are kept as painted exterior/roof panels, never glass. Group 051 is the main side-window glass surface, 053 is the rear windshield, and 076 is the front windshield. Group 074 is treated as dark window divider/trim, not as the main glazing.",
+            "Preview uses provisional PBR paint and tint; original OBJ MTL has no linked texture maps, so factory paint and exact source glass textures are not recovered.",
             "This is a full-assembly inspection GLB, not a Minecraft addon.",
             "The original source ZIP is read-only."
         ]
