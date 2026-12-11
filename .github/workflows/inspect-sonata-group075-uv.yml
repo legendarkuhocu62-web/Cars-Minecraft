@@ -23,5 +23,6 @@ jobs:
             build/sonata-group075-uv/group075-uv-islands.png
             build/sonata-group075-uv/source-texture-candidates.jpg
             build/sonata-group075-uv/group075-uv-report.json
+            build/sonata-group075-uv/group075-uv-index-audit.json
           if-no-files-found: error
           retention-days: 30
