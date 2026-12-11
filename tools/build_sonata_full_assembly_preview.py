@@ -471,9 +471,21 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh, sou
         z_span=z1-z0
         is_front=(x0<-3.8 and x1<-0.5 and y0<3.3 and y1>4.2 and z_span>4.0)
         is_rear=(x0>3.5 and x1>6.0 and y0>3.4 and y1>4.2 and z_span>3.5)
-        part_kind="glass" if (is_front or is_rear) else "body"
+        same_side = (z0 > 1.8 and z1 > 1.8) or (z0 < -1.8 and z1 < -1.8)
+        side_span = (1.5 < (x1-x0) < 4.2 and 0.75 < (y1-y0) < 1.65
+                     and z_span < 0.85 and same_side
+                     and y0 > 3.0 and y1 > 4.2
+                     and -3.2 < x0 < 1.2 and 0.5 < x1 < 3.5)
+        side_front = side_span and x0 < -0.5 and x1 < 1.0
+        side_rear = side_span and x0 > 0.5
+        part_kind="glass" if (is_front or is_rear or side_span) else "body"
+        side_label = ("front_side_window" if side_front else
+                      "rear_side_window" if side_rear else None)
+        side_name = (f"{side_label}_{'left' if (z0+z1)>0 else 'right'}"
+                     if side_label else None)
         part_name=("front_windshield_from_roof" if is_front else
                    "rear_windshield_from_roof" if is_rear else
+                   side_name if side_name else
                    f"roof_outer_panel_section_{len(roof_parts)}")
         if is_front or is_rear:
             xz=np.asarray(part.vertices,dtype=np.float64)[:,[0,2]]
@@ -589,8 +601,8 @@ def main():
         # The source mirror-face meshes sit slightly recessed behind the shell rim.
         # Move only these two oval reflector surfaces outward by 4 mm per side;
         # leave the original housing and stalk geometry untouched.
-        if gid=="desirefx_me_062":
-            vv[:,2] += np.sign(vv[:,2]) * 0.004
+        # Keep the source mirror reflector in its original position.
+        # A guessed 4 mm offset can detach the oval glass from the housing rim.
         # Vehicle stands on Y=0, preserve every object's offset in the same frame.
         kind=KNOWN.get(gid,("","unclassified"))[1]
         name=KNOWN.get(gid,(gid,kind))[0]
@@ -678,12 +690,20 @@ def main():
         preview_scene.add_geometry(part.copy(),geom_name=part_name,node_name=part_name)
     scene.add_geometry(frame_mesh_for_glazing,geom_name="side_window_frame",node_name="side_window_frame")
     preview_scene.add_geometry(frame_mesh_for_glazing.copy(),geom_name="side_window_frame",node_name="side_window_frame")
+    # The source roof group already contains the four factory-shaped side
+    # window surfaces. Use those original surfaces as glazing; do not overlay
+    # synthetic panes on top of them. The generated curves above are used only
+    # to cut the body shell behind the original glazing.
     generated_side_glazing=[]
-    for pane in side_glass_panes:
-        pane_name=pane["name"]
-        scene.add_geometry(pane["mesh"],geom_name=pane_name,node_name=pane_name)
-        preview_scene.add_geometry(pane["mesh"].copy(),geom_name=pane_name,node_name=pane_name)
-        generated_side_glazing.append({k:v for k,v in pane.items() if k!="mesh"})
+    for part,part_kind,part_name in roof_mesh_parts:
+        if part_kind == "glass" and ("side_window" in part_name):
+            generated_side_glazing.append({
+                "name": part_name,
+                "triangles": int(len(part.faces)),
+                "bounds_min": np.asarray(part.bounds[0]).tolist(),
+                "bounds_max": np.asarray(part.bounds[1]).tolist(),
+                "geometry_source": "original roof-group surface",
+            })
     glazing_report["removed_body_faces"]=glazing_report["removed_body_faces"]
     glb=patch_glb_glass_alpha(scene.export(file_type="glb"))
     (OUT/"sonata-all-76-groups.glb").write_bytes(glb)
