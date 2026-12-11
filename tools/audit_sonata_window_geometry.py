@@ -58,3 +58,44 @@ for x in report:
     lines.append(f'{x["group"]} | {x["polygons"]} | {x["triangles"]} | {x["unique_vertices"]} | {x["uv_corner_coverage"]:.0%} | {x["surface_area_source_units2"]} | {size[0]} | {size[1]} | {size[2]}')
 (OUT/"candidate-geometry-summary.txt").write_text("\n".join(lines))
 print("\n".join(lines))
+
+# Analyze boundary loops in the original main body shell. Window apertures,
+# door openings and wheel arches appear as open edge loops; their coordinates
+# are the source geometry to use if real glass panes must be reconstructed.
+from collections import defaultdict, deque
+body_faces=groups.get("desirefx_me_027",[])
+edge_counts=defaultdict(int)
+for poly in body_faces:
+    ids=[vi for vi,_ in poly]
+    for j in range(1,len(ids)-1):
+        tri=(ids[0],ids[j],ids[j+1])
+        for a,b in ((tri[0],tri[1]),(tri[1],tri[2]),(tri[2],tri[0])):
+            edge_counts[tuple(sorted((a,b)))]+=1
+boundary=[e for e,n in edge_counts.items() if n==1]
+adj=defaultdict(set)
+for a,b in boundary:
+    adj[a].add(b); adj[b].add(a)
+seen=set(); loops=[]
+for start in adj:
+    if start in seen: continue
+    stack=[start]; comp=set()
+    while stack:
+        v=stack.pop()
+        if v in comp: continue
+        comp.add(v); seen.add(v); stack.extend(adj[v]-comp)
+    if len(comp)<8: continue
+    pts=V[np.asarray(sorted(comp),dtype=np.int64)]
+    lo=pts.min(0); hi=pts.max(0); size=hi-lo; center=(lo+hi)/2
+    loops.append({"vertices":len(comp),"min":[round(float(x),2) for x in lo],
+      "max":[round(float(x),2) for x in hi],"size":[round(float(x),2) for x in size],
+      "center":[round(float(x),2) for x in center],
+      "likely_window_zone":bool(center[1]>750 and size[0]>100 and size[2]>500)})
+loops.sort(key=lambda x:(-x["vertices"],-x["size"][2]))
+payload["main_body_boundary_components"]=loops
+payload["boundary_edge_count"]=len(boundary)
+payload["boundary_note"]="Connected components of single-use edges in the triangulated main body shell. Components are geometric openings/seams, not automatically semantic window labels."
+(OUT/"candidate-geometry-audit.json").write_text(json.dumps(payload,indent=2))
+(OUT/"body-boundary-components.json").write_text(json.dumps(loops,indent=2))
+print("Main body boundary components:",len(loops))
+for x in loops[:80]:
+    print(x)
