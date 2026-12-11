@@ -55,6 +55,12 @@ KNOWN = {
     "desirefx_me_033": ("tire_2", "tire"),
     "desirefx_me_043": ("tire_3", "tire"),
     "desirefx_me_047": ("tire_4", "tire"),
+    # Four thin annular meshes sit on the tire sidewalls; they were
+    # falling back to generic gray and appearing as white rings.
+    "desirefx_me_032": ("tire_sidewall_ring_1", "tire"),
+    "desirefx_me_035": ("tire_sidewall_ring_2", "tire"),
+    "desirefx_me_042": ("tire_sidewall_ring_3", "tire"),
+    "desirefx_me_046": ("tire_sidewall_ring_4", "tire"),
 }
 def load_source_textures(z, names):
     by_base = {Path(n).name.lower(): n for n in names}
@@ -119,7 +125,7 @@ def material(kind, textures):
         "mirror_housing": ([185, 195, 205, 255], .48, .32),
         "mirror_glass": ([45, 56, 68, 255], .05, .58),
         "window_trim": ([72, 80, 88, 255], 0.0, .82),
-        "glass": ([28, 41, 54, 255], .04, .24),
+        "glass": ([12, 24, 36, 255], 0.0, .98),
         "unclassified": ([92, 101, 110, 255], .18, .62),
     }
     if kind == "tire_sidewall":
@@ -158,9 +164,9 @@ def material(kind, textures):
     if kind == "glass":
         return trimesh.visual.material.PBRMaterial(
             name="Dark tinted automotive glazing",
-            baseColorFactor=[28, 41, 54, 255],
+            baseColorFactor=[12, 24, 36, 255],
             metallicFactor=0.0,
-            roughnessFactor=0.92,
+            roughnessFactor=0.98,
             alphaMode="OPAQUE",
             doubleSided=True,
         )
@@ -327,9 +333,8 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
             pane=trimesh.Trimesh(vertices=vertices,faces=faces,process=False)
             if np.mean(pane.face_normals[:,2])*side<0:
                 pane.faces=pane.faces[:,::-1]
-            # Export averaged vertex normals so the curved glass shades as one
-            # continuous pane rather than showing horizontal faceting bands.
-            pane.vertex_normals=pane.vertex_normals.copy()
+            # Keep glazing optically even and dark in mobile viewers.
+            pane.vertex_normals=np.tile(np.array([0.0,0.0,float(side)]),(len(vertices),1))
             pane.visual=trimesh.visual.texture.TextureVisuals(
                 uv=np.zeros((len(vertices),2),dtype=np.float32),material=material("glass",{}))
             panes.append({"mesh":pane,"name":f"{label}_side_{'left' if side>0 else 'right'}",
