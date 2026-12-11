@@ -99,6 +99,24 @@ def material(kind, textures):
         "unclassified": ([125, 135, 145, 255], .35, .58),
     }
     c, m, r = colors[kind]
+    if kind == "tire":
+        return trimesh.visual.material.PBRMaterial(
+            name="Toyo Proxes sidewall graphic on dark rubber",
+            baseColorFactor=[38, 40, 42, 255],
+            baseColorTexture=textures["tire_sidewall"],
+            metallicFactor=0.0,
+            roughnessFactor=0.96,
+        )
+    if kind == "rim":
+        return trimesh.visual.material.PBRMaterial(
+            name="Brushed alloy rim with source diffuse and normal maps",
+            baseColorFactor=[190, 196, 202, 255],
+            baseColorTexture=textures["rim_diffuse"],
+            normalTexture=textures["rim_normal"],
+            metallicRoughnessTexture=textures["rim_mr"],
+            metallicFactor=0.9,
+            roughnessFactor=0.3,
+        )
     if kind == "glass":
         return trimesh.visual.material.PBRMaterial(
             name="Provisional tinted automotive glazing",
