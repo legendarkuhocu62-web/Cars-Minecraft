@@ -1,0 +1,27 @@
+name: Build UV-preserved Sonata parts preview
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "tools/build_sonata_uv_preserved_preview.py"
+      - ".github/workflows/build-sonata-uv-preview.yml"
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install geometry tools
+        run: python -m pip install numpy trimesh matplotlib pillow pygltflib
+      - name: Build UV-preserving preview
+        run: python tools/build_sonata_uv_preserved_preview.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonata-uv-preserved-parts
+          path: |
+            build/sonata-uv-preserved/sonata-body-cabin-wheels-uv.glb
+            build/sonata-uv-preserved/sonata-uv-preserved-parts-preview.png
+            build/sonata-uv-preserved/sonata-uv-preserved-report.json
+          if-no-files-found: error
+          retention-days: 30
