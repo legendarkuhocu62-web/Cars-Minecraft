@@ -159,8 +159,8 @@ def material(kind, textures):
         return trimesh.visual.material.PBRMaterial(
             name="Dark tinted automotive glazing",
             baseColorFactor=[28, 41, 54, 255],
-            metallicFactor=0.04,
-            roughnessFactor=0.24,
+            metallicFactor=0.0,
+            roughnessFactor=0.92,
             alphaMode="OPAQUE",
             doubleSided=True,
         )
