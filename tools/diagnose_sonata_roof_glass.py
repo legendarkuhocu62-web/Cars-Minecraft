@@ -52,7 +52,7 @@ fig.tight_layout(rect=[0,0,1,.985])
 fig.savefig(OUT/"all-groups-contact-sheet.jpg",dpi=140)
 plt.close(fig)
 # Also render focused groups suspected to contain exterior glazing/roof.
-focus=["desirefx_me_027","desirefx_me_054","desirefx_me_058","desirefx_me_059","desirefx_me_062","desirefx_me_065"]
+focus=["desirefx_me_027","desirefx_me_054","desirefx_me_058","desirefx_me_059","desirefx_me_062","desirefx_me_065","desirefx_me_070","desirefx_me_071","desirefx_me_072","desirefx_me_073","desirefx_me_075","desirefx_me_076","desirefx_me_077","desirefx_me_078","desirefx_me_079","desirefx_me_080","desirefx_me_081"]
 for name in focus:
     if name not in groups or not groups[name]: continue
     tri=np.asarray(groups[name],dtype=np.int64)
