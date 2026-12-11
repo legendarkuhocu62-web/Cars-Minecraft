@@ -20,6 +20,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: sonata-candidate-position-map
-          path: build/sonata-candidate-groups-position-map.png
+          path: build/sonata-window-parts-individual-map.png
           if-no-files-found: error
           retention-days: 14
