@@ -1,5 +1,5 @@
 name: Build full Sonata assembly preview
-# Rebuild trigger: fix texture-material argument for no-UV groups; rebuild complete clean Sonata materials.
+# Rebuild trigger: embed source Toyo tire and brushed-alloy maps in exported GLB materials.
 on:
   workflow_dispatch:
   push:
