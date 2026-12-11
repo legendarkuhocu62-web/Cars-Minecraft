@@ -182,7 +182,7 @@ def patch_glb_glass_alpha(glb_bytes):
     document = json.loads(glb_bytes[20:20 + json_length].decode("utf-8"))
     changed = False
     for mat in document.get("materials", []):
-        if mat.get("name") == "Provisional tinted automotive glazing":
+        if mat.get("name") in ("Provisional tinted automotive glazing", "Dark tinted automotive glazing"):
             mat["alphaMode"] = "OPAQUE"
             mat["doubleSided"] = True
             mat["pbrMetallicRoughness"]["baseColorFactor"] = [0.11, 0.16, 0.22, 1.0]
