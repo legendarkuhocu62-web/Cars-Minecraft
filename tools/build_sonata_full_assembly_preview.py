@@ -72,7 +72,7 @@ def load_source_textures(z, names):
 
 def material(kind, textures):
     colors = {
-        "body": ([190, 202, 212, 255], .72, .30),
+        "body": ([205, 214, 222, 255], .18, .38),
         "cabin": ([34, 38, 42, 255], .04, .86),
         "rim": ([180, 188, 195, 255], .88, .25),
         "tire": ([24, 26, 28, 255], 0.0, .98),
@@ -80,7 +80,7 @@ def material(kind, textures):
         "brake_rotor": ([78, 82, 86, 255], .68, .68),
         "brake_hardware": ([43, 47, 51, 255], .28, .76),
         "metal_detail": ([155, 162, 168, 255], .82, .34),
-        "mirror_housing": ([190, 200, 210, 255], .88, .2),
+        "mirror_housing": ([185, 195, 205, 255], .48, .32),
         "mirror_glass": ([35, 48, 58, 255], .12, .16),
         "window_trim": ([72, 80, 88, 255], 0.0, .82),
         "glass": ([7, 13, 19, 255], 0.0, .92),
@@ -98,8 +98,8 @@ def material(kind, textures):
         return trimesh.visual.material.PBRMaterial(
             name="Clean silver alloy wheel finish (no unverified radial maps)",
             baseColorFactor=[190, 198, 205, 255],
-            metallicFactor=0.78,
-            roughnessFactor=0.32,
+            metallicFactor=0.62,
+            roughnessFactor=0.38,
         )
     if kind == "glass":
         return trimesh.visual.material.PBRMaterial(
