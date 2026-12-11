@@ -152,6 +152,16 @@ def material(kind, textures):
             metallicFactor=0.48,
             roughnessFactor=0.32,
         )
+    if kind == "brake_rotor" and textures.get("rim_diffuse") is not None and textures.get("rim_normal") is not None:
+        return trimesh.visual.material.PBRMaterial(
+            name="Brushed cast-iron brake rotor (source diffuse + normal maps)",
+            baseColorFactor=[190, 195, 200, 255],
+            baseColorTexture=textures["rim_diffuse"],
+            normalTexture=textures["rim_normal"],
+            metallicFactor=0.68,
+            roughnessFactor=0.62,
+            doubleSided=True,
+        )
     if kind == "mirror_glass":
         return trimesh.visual.material.PBRMaterial(
             name="Dark reflective opaque mirror glass",
@@ -288,18 +298,24 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
             xhi=min(top[:,0].max(),bottom[:,0].max())
             if xhi-xlo<1.2:
                 raise RuntimeError(f"Insufficient overlap for {label} window boundary on side {side}")
-            from scipy.interpolate import PchipInterpolator
             def smooth_samples(values,window=9):
                 values=np.asarray(values,dtype=np.float64)
                 pad=window//2
                 padded=np.pad(values,(pad,pad),mode="edge")
                 return np.convolve(padded,np.ones(window)/window,mode="valid")
             xs=np.linspace(xlo,xhi,240)
-            # Low-pass the source frame samples without spline overshoot.
-            top_y=PchipInterpolator(top[:,0],smooth_samples(top[:,1],31))(xs)
-            top_z=PchipInterpolator(top[:,0],smooth_samples(top[:,2],21))(xs)
-            bot_y=PchipInterpolator(bottom[:,0],smooth_samples(bottom[:,1],25))(xs)
-            bot_z=PchipInterpolator(bottom[:,0],smooth_samples(bottom[:,2],21))(xs)
+            # The source trim loop has unevenly spaced vertices. A low-order
+            # global fit removes the repeating scallops left by piecewise
+            # interpolation while retaining the broad factory window curve.
+            def fit_curve(samples,column,window,degree=5):
+                x=samples[:,0]
+                y=smooth_samples(samples[:,column],window)
+                fit=np.polynomial.Polynomial.fit(x,y,deg=min(degree,len(x)-1))
+                return fit(xs)
+            top_y=fit_curve(top,1,31)
+            top_z=fit_curve(top,2,21)
+            bot_y=fit_curve(bottom,1,25)
+            bot_z=fit_curve(bottom,2,21)
             valid=top_y>bot_y+0.008
             ids=np.flatnonzero(valid)
             if len(ids)<40:
