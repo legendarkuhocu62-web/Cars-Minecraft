@@ -150,7 +150,7 @@ def points_inside_polygon(points, polygon):
 
 def build_side_glazing_from_frame(body_mesh, frame_mesh):
     from collections import defaultdict
-    from scipy.spatial import Delaunay
+    from scipy.spatial import Delaunay, ConvexHull
     topo=frame_mesh.copy(); topo.merge_vertices(digits_vertex=5)
     edges=np.sort(topo.edges,axis=1); unique,counts=np.unique(edges,axis=0,return_counts=True)
     boundary=unique[counts==1]; adj=defaultdict(set)
@@ -175,16 +175,23 @@ def build_side_glazing_from_frame(body_mesh, frame_mesh):
         pts=topo.vertices[np.asarray(loop,dtype=np.int64)]
         lo=pts.min(0); hi=pts.max(0); size=hi-lo; center=(lo+hi)/2
         if size[0]<1.0 or size[1]<0.6 or size[2]>0.8 or abs(center[2])<1.8: continue
-        polygon=pts[:,[0,1]]
+        # The source loop follows a narrow frame ribbon; its convex hull
+        # encloses the clear glass aperture.
+        try:
+            hull=ConvexHull(pts[:,[0,1]])
+            hull_ids=hull.vertices
+            pv=pts[hull_ids].copy()
+        except Exception: continue
+        polygon=pv[:,[0,1]]
         try: delaunay=Delaunay(polygon)
         except Exception: continue
-        faces=[face.tolist() for face in delaunay.simplices if points_inside_polygon(polygon[face].mean(0)[None,:],polygon)[0]]
+        faces=delaunay.simplices.tolist()
         if not faces: continue
         side=1 if center[2]>0 else -1
-        pv=pts.copy(); pv[:,2]+=side*0.004
+        pv[:,2]+=side*0.004
         pane=trimesh.Trimesh(vertices=pv,faces=np.asarray(faces),process=False)
         pane.visual=trimesh.visual.texture.TextureVisuals(uv=np.zeros((len(pv),2),dtype=np.float32),material=material("glass",{}))
-        panes.append({"mesh":pane,"polygon":polygon,"side":side,"bounds_min":lo.tolist(),"bounds_max":hi.tolist(),"boundary_vertices":len(loop),"triangles":len(faces)})
+        panes.append({"mesh":pane,"polygon":polygon,"side":side,"bounds_min":lo.tolist(),"bounds_max":hi.tolist(),"boundary_vertices":len(loop),"hull_vertices":len(pv),"triangles":len(faces)})
     if len(panes)!=4: raise RuntimeError(f"Expected four side-window loops in group 051, found {len(panes)}")
     tri=body_mesh.vertices[body_mesh.faces]; centers=tri.mean(axis=1); normals=body_mesh.face_normals
     remove=np.zeros(len(body_mesh.faces),dtype=bool)
