@@ -16,7 +16,7 @@ TARGET="desirefx_me_075"
 with zipfile.ZipFile(SRC) as z:
     names=z.namelist()
     objname=next(n for n in names if n.lower().endswith(".obj"))
-    verts=[]; uvs=[]; faces=[]; face_samples=[]; active=None; material="(none)"
+    verts=[]; uvs=[]; faces=[]; face_samples=[]; group_uv=defaultdict(lambda: {"faces":0,"corners":0,"uv_indices":set(),"materials":set()}); active=None; material="(none)"
     mtl_text=[]
     for n in names:
         if n.lower().endswith(".mtl"):
@@ -32,7 +32,15 @@ with zipfile.ZipFile(SRC) as z:
             active=s[2:].strip()
         elif s.startswith("usemtl "):
             material=s[7:].strip()
-        elif s.startswith("f ") and active==TARGET:
+        elif s.startswith("f "):
+            tokens=s.split()[1:]
+            group_uv[active]["faces"]+=1
+            group_uv[active]["corners"]+=len(tokens)
+            group_uv[active]["materials"].add(material)
+            for tok in tokens:
+                b=tok.split("/")
+                if len(b)>1 and b[1]: group_uv[active]["uv_indices"].add(int(b[1]))
+            if active!=TARGET: continue
             if len(face_samples)<30: face_samples.append({"active_group":active,"raw":s[:1200]})
             corners=[]
             for tok in s.split()[1:]:
@@ -47,6 +55,8 @@ texture_exts=(".png",".jpg",".jpeg",".tga",".bmp")
 with zipfile.ZipFile(SRC) as texture_zip:
     texture_data={n:texture_zip.read(n) for n in names if n.lower().endswith(texture_exts)}
 V=np.asarray(verts,dtype=np.float32); UV=np.asarray(uvs,dtype=np.float32)
+group_audit=[{"group":g,"faces":v["faces"],"corners":v["corners"],"unique_uv_indices":len(v["uv_indices"]),"uv_index_min":min(v["uv_indices"]) if v["uv_indices"] else None,"uv_index_max":max(v["uv_indices"]) if v["uv_indices"] else None,"materials":sorted(v["materials"])} for g,v in sorted(group_uv.items())]
+(OUT/"all-groups-uv-audit.json").write_text(json.dumps(group_audit,indent=2),encoding="utf-8")
 # Audit the actual texture-coordinate indices referenced by group 075.
 referenced_ti=[corner[1] for face in faces for corner in face if corner[1] is not None]
 unique_ti=sorted(set(referenced_ti))
