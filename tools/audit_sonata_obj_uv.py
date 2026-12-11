@@ -49,3 +49,5 @@ with (out/"sonata-obj-object-uv-audit.csv").open("w",newline="",encoding="utf-8"
 summary={"obj_path":obj_name,"object_count":len(rows),"vertices":len(V),"uv_coordinates":len(T),"faces":sum(x["faces"] for x in rows),"face_corners":sum(x["face_corners"] for x in rows),"uv_corners":sum(x["uv_corners"] for x in rows),"overall_uv_coverage":round(sum(x["uv_corners"] for x in rows)/sum(x["face_corners"] for x in rows),6),"objects_without_uv":[x["object"] for x in rows if x["uv_coverage"]==0],"objects_with_partial_uv":[{"object":x["object"],"coverage":x["uv_coverage"]} for x in rows if 0<x["uv_coverage"]<1],"material_names":sorted({m.split(":")[0] for x in rows for m in x["materials"].split(";")})}
 (out/"sonata-obj-object-uv-summary.json").write_text(json.dumps(summary,indent=2),encoding="utf-8")
 print(json.dumps(summary,indent=2))
+
+# Trigger complete per-object UV audit after the parser validation pass.
