@@ -97,9 +97,9 @@ def material(kind, textures):
     if kind == "rim":
         return trimesh.visual.material.PBRMaterial(
             name="Clean silver alloy wheel finish (no unverified radial maps)",
-            baseColorFactor=[190, 198, 205, 255],
-            metallicFactor=0.62,
-            roughnessFactor=0.38,
+            baseColorFactor=[132, 143, 153, 255],
+            metallicFactor=0.38,
+            roughnessFactor=0.46,
         )
     if kind == "glass":
         return trimesh.visual.material.PBRMaterial(
