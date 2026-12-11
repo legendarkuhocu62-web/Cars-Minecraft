@@ -220,12 +220,73 @@ def points_inside_polygon(points, polygon):
         inside ^= ((y1>y)!=(y2>y)) & (x < (x2-x1)*(y-y1)/(y2-y1+1e-20)+x1)
     return inside
 
-def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
+def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh, source_side_glass_meshes=()):
     """Build front/rear door glass between original upper frame curves and lower door-edge curves."""
     from collections import defaultdict
     from scipy.spatial import Delaunay, ConvexHull
     from scipy.interpolate import RBFInterpolator
     from shapely import Polygon, polygons as shapely_polygons, intersects as shapely_intersects
+
+    # Cut the body shell using the actual source glazing surfaces (groups 074/076).
+    # Their boundary loops define the opening; no guessed rectangles or roof cuts.
+    source_side_cut_faces = 0
+    for glass_mesh in source_side_glass_meshes:
+        for pane_part in glass_mesh.split(only_watertight=False):
+            verts = np.asarray(pane_part.vertices, dtype=np.float64)
+            if len(verts) < 12:
+                continue
+            edge_array = np.sort(np.asarray(pane_part.edges, dtype=np.int64), axis=1)
+            unique_edges, edge_counts = np.unique(edge_array, axis=0, return_counts=True)
+            boundary_edges = unique_edges[edge_counts == 1]
+            outline = None
+            if len(boundary_edges) >= 12:
+                adjacency = defaultdict(set)
+                for a, b in boundary_edges:
+                    adjacency[int(a)].add(int(b))
+                    adjacency[int(b)].add(int(a))
+                # Follow the outer boundary only when it is one closed loop.
+                start = next(iter(adjacency))
+                ordered = [start]
+                previous = None
+                current = start
+                for _ in range(len(boundary_edges) + 2):
+                    choices = [v for v in adjacency[current] if v != previous]
+                    if not choices:
+                        break
+                    nxt = choices[0]
+                    if nxt == start:
+                        break
+                    ordered.append(nxt)
+                    previous, current = current, nxt
+                if len(ordered) >= 12 and len(adjacency[ordered[-1]]) == 2:
+                    outline = verts[np.asarray(ordered, dtype=np.int64), :2]
+            if outline is None:
+                # Closed source glazing shells have no boundary edges; their
+                # XY convex hull is a conservative fallback for the pane rim.
+                from scipy.spatial import ConvexHull
+                outline = verts[ConvexHull(verts[:, :2]).vertices, :2]
+            aperture = Polygon(outline).buffer(0.004)
+            if aperture.is_empty or not aperture.is_valid or aperture.area < 0.02:
+                continue
+            tri3 = body_mesh.vertices[body_mesh.faces]
+            tri2 = tri3[:, :, :2]
+            tri_min = tri2.min(axis=1); tri_max = tri2.max(axis=1)
+            pmin = np.asarray(aperture.bounds[:2]); pmax = np.asarray(aperture.bounds[2:])
+            center_y = tri3[:, :, 1].mean(axis=1)
+            center_z = tri3[:, :, 2].mean(axis=1)
+            pane_y = verts[:, 1]
+            pane_z = verts[:, 2]
+            side = 1 if float(np.mean(pane_z)) > 0 else -1
+            side_mask = (center_z * side > 1.8) & (center_z * side >= float(np.min(pane_z * side)) - 0.12) & (center_z * side <= float(np.max(pane_z * side)) + 0.12)
+            depth_mask = (center_y >= float(pane_y.min()) - 0.10) & (center_y <= float(pane_y.max()) + 0.10)
+            bbox_mask = np.all(tri_max >= pmin, axis=1) & np.all(tri_min <= pmax, axis=1)
+            candidates = np.flatnonzero(side_mask & depth_mask & bbox_mask)
+            if len(candidates):
+                tri_polys = shapely_polygons(tri2[candidates])
+                hits = np.asarray(shapely_intersects(tri_polys, aperture), dtype=bool)
+                source_side_cut_faces += int(hits.sum())
+                body_mesh._source_side_remove_mask[candidates[hits]] = True
+
 
     def boundary_components(mesh):
         topo=mesh.copy()
@@ -280,6 +341,8 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
 
     panes=[]
     remove=np.zeros(len(body_mesh.faces),dtype=bool)
+    # Merge source-side pane cuts into the same body-face removal mask.
+    body_mesh._source_side_remove_mask = remove
     remove_roof=np.zeros(len(roof_mesh.faces),dtype=bool)
 
     def mark_aperture_intersections(mesh,remove_mask,side,cut_polygon):
@@ -439,6 +502,7 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
         body_mesh.remove_unreferenced_vertices()
     return panes, body_mesh, roof_parts, {
         "removed_body_faces":removed,
+        "removed_source_side_glass_faces":source_side_cut_faces,
         "removed_roof_outer_side_window_faces":removed_roof_side,
         "roof_glass_components":[name for _,kind,name in roof_parts if kind=="glass"],
     }
@@ -498,6 +562,7 @@ def main():
     frame_mesh_for_glazing=None
     body_mesh_for_glazing=None
     roof_mesh_for_glazing=None
+    source_side_glass_meshes=[]
     for gid, polygons in groups.items():
         if not polygons: continue
         lookup={}; outv=[]; outuv=[]; outvn=[]; faces=[]; missing=0; missing_normals=0; invalid=0
@@ -583,6 +648,10 @@ def main():
             frame_mesh_for_glazing=mesh
         elif gid=="desirefx_me_067":
             roof_mesh_for_glazing=mesh
+        elif gid in ("desirefx_me_074", "desirefx_me_076"):
+            source_side_glass_meshes.append(mesh)
+            scene.add_geometry(mesh,geom_name=name,node_name=name)
+            preview_scene.add_geometry(mesh.copy(),geom_name=name,node_name=name)
         elif tire_parts:
             for suffix,part in tire_parts:
                 part_name=f"{name}_{suffix}"
@@ -599,7 +668,7 @@ def main():
         })
     if body_mesh_for_glazing is None or frame_mesh_for_glazing is None or roof_mesh_for_glazing is None:
         raise RuntimeError("Missing original body shell, roof outer panel or side-window frame mesh")
-    side_glass_panes,body_mesh_for_glazing,roof_mesh_parts,glazing_report=build_side_glazing_from_body_and_frame(body_mesh_for_glazing,frame_mesh_for_glazing,roof_mesh_for_glazing)
+    side_glass_panes,body_mesh_for_glazing,roof_mesh_parts,glazing_report=build_side_glazing_from_body_and_frame(body_mesh_for_glazing,frame_mesh_for_glazing,roof_mesh_for_glazing,source_side_glass_meshes)
     scene.add_geometry(body_mesh_for_glazing,geom_name="main_body_shell",node_name="main_body_shell")
     preview_scene.add_geometry(body_mesh_for_glazing.copy(),geom_name="main_body_shell",node_name="main_body_shell")
     for part,part_kind,part_name in roof_mesh_parts:
