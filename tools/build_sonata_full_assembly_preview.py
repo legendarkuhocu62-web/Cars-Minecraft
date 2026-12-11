@@ -323,7 +323,7 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
                     c=d+1
                     faces.append([a,d,c]); faces.append([a,c,b])
             faces=np.asarray(faces,dtype=np.int64)
-            vertices[:,2]+=side*0.40
+            vertices[:,2]+=side*0.012
             pane=trimesh.Trimesh(vertices=vertices,faces=faces,process=False)
             if np.mean(pane.face_normals[:,2])*side<0:
                 pane.faces=pane.faces[:,::-1]
