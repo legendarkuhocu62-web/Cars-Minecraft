@@ -281,12 +281,14 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
             xhi=min(top[:,0].max(),bottom[:,0].max())
             if xhi-xlo<1.2:
                 raise RuntimeError(f"Insufficient overlap for {label} window boundary on side {side}")
-            from scipy.interpolate import PchipInterpolator
-            xs=np.linspace(xlo,xhi,320)
-            top_y=PchipInterpolator(top[:,0],top[:,1])(xs)
-            top_z=PchipInterpolator(top[:,0],top[:,2])(xs)
-            bot_y=PchipInterpolator(bottom[:,0],bottom[:,1])(xs)
-            bot_z=PchipInterpolator(bottom[:,0],bottom[:,2])(xs)
+            from scipy.interpolate import UnivariateSpline
+            xs=np.linspace(xlo,xhi,240)
+            # Smooth source-frame sampling noise before lofting the glass;
+            # otherwise tiny z fluctuations create visible vertical pleats.
+            top_y=UnivariateSpline(top[:,0],top[:,1],s=0.002,k=3)(xs)
+            top_z=UnivariateSpline(top[:,0],top[:,2],s=0.025,k=3)(xs)
+            bot_y=UnivariateSpline(bottom[:,0],bottom[:,1],s=0.001,k=3)(xs)
+            bot_z=UnivariateSpline(bottom[:,0],bottom[:,2],s=0.008,k=3)(xs)
             valid=top_y>bot_y+0.008
             ids=np.flatnonzero(valid)
             if len(ids)<40:
@@ -299,7 +301,7 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
             polygon=polygon3[:,:2]
             # Structured interpolation between the real upper and lower
             # curves gives a smooth surface and keeps the frame edge clean.
-            rows=48
+            rows=32
             vertices=[]
             for t in np.linspace(0.0,1.0,rows):
                 y=top_y*(1.0-t)+bot_y*t
