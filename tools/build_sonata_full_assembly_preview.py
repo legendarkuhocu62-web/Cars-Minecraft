@@ -114,7 +114,7 @@ def save_uv_fit_preview(image, uv, faces, path, normals=None, sidewall_only=Fals
 
 def material(kind, textures):
     colors = {
-        "body": ([225, 232, 240, 255], .22, .34),
+        "body": ([185, 198, 210, 255], .62, .28),
         "cabin": ([34, 38, 42, 255], .04, .86),
         "rim": ([180, 190, 200, 255], .82, .27),
         "tire": ([24, 26, 28, 255], 0.0, .98),
@@ -123,7 +123,7 @@ def material(kind, textures):
         "brake_hardware": ([43, 47, 51, 255], .28, .76),
         "metal_detail": ([155, 162, 168, 255], .82, .34),
         "mirror_housing": ([185, 195, 205, 255], .48, .32),
-        "mirror_glass": ([45, 56, 68, 255], .05, .58),
+        "mirror_glass": ([28, 40, 52, 255], .18, .28),
         "window_trim": ([72, 80, 88, 255], 0.0, .82),
         "glass": ([12, 24, 36, 255], 0.0, .98),
         "unclassified": ([92, 101, 110, 255], .18, .62),
@@ -154,10 +154,10 @@ def material(kind, textures):
         )
     if kind == "mirror_glass":
         return trimesh.visual.material.PBRMaterial(
-            name="Matte dark opaque mirror glass",
+            name="Dark reflective opaque mirror glass",
             baseColorFactor=[45, 56, 68, 255],
             metallicFactor=0.05,
-            roughnessFactor=0.58,
+            roughnessFactor=0.28,
             alphaMode="OPAQUE",
             doubleSided=True,
         )
@@ -191,7 +191,8 @@ def patch_glb_glass_alpha(glb_bytes):
         if mat.get("name") in ("Provisional tinted automotive glazing", "Dark tinted automotive glazing"):
             mat["alphaMode"] = "OPAQUE"
             mat["doubleSided"] = True
-            mat["pbrMetallicRoughness"]["baseColorFactor"] = [0.11, 0.16, 0.22, 1.0]
+            mat["pbrMetallicRoughness"]["baseColorFactor"] = [0.035, 0.07, 0.11, 1.0]
+            mat["pbrMetallicRoughness"]["roughnessFactor"] = 0.26
             changed = True
     if not changed:
         raise RuntimeError("Glazing material was not found in exported GLB")
@@ -367,6 +368,19 @@ def main():
     with zipfile.ZipFile(SRC) as z:
         obj = next(n for n in z.namelist() if n.lower().endswith(".obj"))
         textures = load_source_textures(z, z.namelist())
+        # Preserve a contact sheet of every supplied map for texture-to-part
+        # review. Nothing is assigned merely because an image exists.
+        texture_items=[(k,v) for k,v in textures.items() if isinstance(v,Image.Image)]
+        if texture_items:
+            cell_w,cell_h=340,260
+            sheet=Image.new("RGB",(cell_w*3,cell_h*((len(texture_items)+2)//3)),(32,34,38))
+            draw=ImageDraw.Draw(sheet)
+            for ti,(key,img) in enumerate(texture_items):
+                thumb=img.copy().convert("RGBA"); thumb.thumbnail((cell_w-20,cell_h-48))
+                x=(ti%3)*cell_w; y=(ti//3)*cell_h
+                sheet.paste(thumb,(x+(cell_w-thumb.width)//2,y+8),thumb)
+                draw.text((x+10,y+cell_h-30),key,fill=(245,245,245))
+            sheet.save(OUT/"source-texture-contact-sheet.jpg",quality=92)
         V, UV, VN, groups = [], [], [], {}
         active = None
         for raw in z.open(obj):
@@ -450,7 +464,7 @@ def main():
             if gid=="desirefx_me_003":
                 save_uv_fit_preview(textures.get("rim_diffuse"),uv_array,np.asarray(faces),OUT/"uv-fit-rotor-003.png")
             mesh.visual=trimesh.visual.texture.TextureVisuals(uv=uv_array,material=material(kind, textures))
-            if False and kind=="tire" and textures.get("tire_sidewall_decal") is not None:
+            if kind=="tire" and textures.get("tire_sidewall_decal") is not None:
                 face_array=np.asarray(faces,dtype=np.int64)
                 face_uv=uv_array[face_array].mean(axis=1)
                 radius=np.linalg.norm(face_uv-np.array([0.5,0.5]),axis=1)
