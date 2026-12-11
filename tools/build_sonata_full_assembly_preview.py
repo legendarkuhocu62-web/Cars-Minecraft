@@ -63,12 +63,17 @@ def load_source_textures(z, names):
         if not path:
             return None
         return Image.open(io.BytesIO(z.read(path))).convert("RGB")
-    # The archive's diffuse/normal/specular images are generic radial brushed
-    # metal maps, not verified per-part factory maps. The Toyo image is a
-    # circular sidewall decal whose UV placement has not been validated.
-    # Do not apply any of them until their UV layouts are proven.
-    return {"tire_sidewall": None, "rim_diffuse": None,
-            "rim_normal": None, "rim_mr": None}
+    return {
+        "tire_sidewall": read_image("Toyo_Proxes_CT01.jpg"),
+        "rim_diffuse": read_image("diffuse.jpg"),
+        "rim_bump": read_image("bump.jpg"),
+        "rim_normal": read_image("normal.jpg"),
+        "rim_specular": read_image("specular.jpg"),
+        "scratch": read_image("Scratches.jpg"),
+        "grunge": read_image("ottone_big_s.jpg"),
+        "plate_greek": read_image("number.jpg"),
+        "plate_uk": read_image("unnamed.jpg"),
+    }
 
 def save_uv_fit_preview(image, uv, faces, path):
     if image is None or uv is None:
