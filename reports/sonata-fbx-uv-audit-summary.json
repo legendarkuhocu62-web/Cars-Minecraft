@@ -1,93 +1,32 @@
 {
-  "source": "Hyundai Sonata 2024/Hyundai Sonata.fbx",
+  "source_files": [
+    "Hyundai Sonata 2024/Hyundai Sonata.obj",
+    "Hyundai Sonata 2024/Hyundai Sonata.fbx"
+  ],
   "audit_date": "2026-12-11",
-  "fbx_bytes": 19314912,
-  "assimp_info": {
+  "object_count": 76,
+  "classification": {
+    "multi_point_uv": 17,
+    "degenerate_single_point_uv": 46,
+    "no_uv": 13
+  },
+  "important_correction": "FBX exposes TEXCOORD_0 on many meshes, but presence alone is not proof of a usable UV map. Values were checked, rounded to six decimals, and unique UV points counted per source object. The result matches the OBJ audit classification.",
+  "findings": [
+    "Main body desirefx_me_027 has one unique UV point in both OBJ and FBX; it needs a new UV unwrap.",
+    "Group desirefx_me_075 has one unique UV point in both OBJ and FBX; it needs a new UV unwrap.",
+    "Four tire groups 029, 033, 043, 047 have many unique UV points and usable UV layouts.",
+    "Cabin candidate 054 has only nine unique UV points. It is technically multi-point but should be visually checked before applying a detailed texture.",
+    "FBX export has 105 primitives, 89 with a TEXCOORD_0 attribute and 16 without; many TEXCOORD_0 values are degenerate.",
+    "FBX has one generic material and no embedded textures. The nine image files remain unlinked."
+  ],
+  "fbx_export": {
     "nodes": 225,
     "meshes": 62,
     "materials": 1,
     "embedded_textures": 0,
     "vertices": 911415,
-    "faces": 394928
+    "faces": 394928,
+    "glb_bytes": 46482820
   },
-  "gltf_export": {
-    "primitive_count": 105,
-    "primitives_with_texcoord0": 89,
-    "primitives_without_texcoord0": 16,
-    "unique_mesh_names": 77
-  },
-  "critical_findings": [
-    "The FBX preserves UV0 for the main body group desirefx.me_027 (35,502 exported vertices). The OBJ audit had found only one UV index for this group.",
-    "The FBX preserves UV0 for group desirefx.me_075 (4,692 exported vertices), unlike the OBJ group 075 UV data.",
-    "All four tire groups 029, 033, 043 and 047 preserve UV0.",
-    "Cabin candidate group 054 preserves UV0.",
-    "FBX material data is not production-ready: Assimp reports one generic material and zero embedded textures; the nine external image files are present in the archive but not linked by the FBX export."
-  ],
-  "no_uv_meshes": [
-    {
-      "mesh": "desirefx.me_004",
-      "vertices": 1032
-    },
-    {
-      "mesh": "desirefx.me_006",
-      "vertices": 2316
-    },
-    {
-      "mesh": "desirefx.me_007",
-      "vertices": 2088
-    },
-    {
-      "mesh": "desirefx.me_010",
-      "vertices": 1032
-    },
-    {
-      "mesh": "desirefx.me_012",
-      "vertices": 2316
-    },
-    {
-      "mesh": "desirefx.me_013",
-      "vertices": 2088
-    },
-    {
-      "mesh": "desirefx.me_016",
-      "vertices": 1032
-    },
-    {
-      "mesh": "desirefx.me_018",
-      "vertices": 2316
-    },
-    {
-      "mesh": "desirefx.me_019",
-      "vertices": 2088
-    },
-    {
-      "mesh": "desirefx.me_022",
-      "vertices": 1032
-    },
-    {
-      "mesh": "desirefx.me_024",
-      "vertices": 2316
-    },
-    {
-      "mesh": "desirefx.me_025",
-      "vertices": 2088
-    },
-    {
-      "mesh": "desirefx.me_062",
-      "vertices": 450
-    }
-  ],
-  "textures": [
-    "bump.jpg",
-    "diffuse.jpg",
-    "normal.jpg",
-    "number.jpg",
-    "ottone_big_s.jpg",
-    "Scratches.jpg",
-    "specular.jpg",
-    "Toyo_Proxes_CT01.jpg",
-    "unnamed.jpg"
-  ],
-  "texture_caveat": "diffuse.jpg appears to be a grayscale circular/brushed pattern in the contact sheet, not an obvious factory body-color atlas. Do not assign it to the body until its UV alignment is visually verified.",
-  "next_step": "Use FBX, not OBJ, as the geometry/UV source for a new preview; retain node transforms and assign external textures only after per-part UV validation."
+  "next_step": "Use xatlas or an equivalent unwrap tool to create fresh UVs for the main body and remaining degenerate parts. Keep the four tire UV maps from the source."
 }
