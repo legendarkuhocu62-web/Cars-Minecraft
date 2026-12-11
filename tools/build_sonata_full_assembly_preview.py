@@ -274,7 +274,7 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
             if len(q)>20:
                 lower_rear[side]=curve_samples(q,"top")
 
-    panes=[]; bottom_trims=[]; remove=np.zeros(len(body_mesh.faces),dtype=bool)
+    panes=[]; remove=np.zeros(len(body_mesh.faces),dtype=bool)
     face_centers=body_mesh.vertices[body_mesh.faces].mean(axis=1)
     face_normals=body_mesh.face_normals
     for side in (1,-1):
@@ -296,10 +296,10 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
                 return np.convolve(padded,np.ones(window)/window,mode="valid")
             xs=np.linspace(xlo,xhi,240)
             # Low-pass the source frame samples without spline overshoot.
-            top_y=PchipInterpolator(top[:,0],smooth_samples(top[:,1],13))(xs)
-            top_z=PchipInterpolator(top[:,0],smooth_samples(top[:,2],15))(xs)
-            bot_y=PchipInterpolator(bottom[:,0],smooth_samples(bottom[:,1],17))(xs)
-            bot_z=PchipInterpolator(bottom[:,0],smooth_samples(bottom[:,2],15))(xs)
+            top_y=PchipInterpolator(top[:,0],smooth_samples(top[:,1],31))(xs)
+            top_z=PchipInterpolator(top[:,0],smooth_samples(top[:,2],21))(xs)
+            bot_y=PchipInterpolator(bottom[:,0],smooth_samples(bottom[:,1],25))(xs)
+            bot_z=PchipInterpolator(bottom[:,0],smooth_samples(bottom[:,2],21))(xs)
             valid=top_y>bot_y+0.008
             ids=np.flatnonzero(valid)
             if len(ids)<40:
@@ -350,23 +350,6 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
                           "minimum_vertical_gap":float(np.min(top_y-bot_y)),
                           "bounds_min":vertices.min(0).tolist(),
                           "bounds_max":vertices.max(0).tolist()})
-            # A narrow OEM-style dark lower-window seal masks the irregular
-            # seam between the generated pane and the original door surface.
-            seal_v=np.vstack([
-                np.column_stack([xs,bot_y-0.010,bot_z+side*0.032]),
-                np.column_stack([xs,bot_y+0.018,bot_z+side*0.032])
-            ])
-            seal_f=[]
-            count=len(xs)
-            for k in range(count-1):
-                a=k; b=k+1; d=count+k; c=count+k+1
-                seal_f.extend(([a,d,c],[a,c,b]))
-            seal=trimesh.Trimesh(vertices=seal_v,faces=np.asarray(seal_f,dtype=np.int64),process=False)
-            if np.mean(seal.face_normals[:,2])*side<0:
-                seal.faces=seal.faces[:,::-1]
-            seal.visual=trimesh.visual.texture.TextureVisuals(
-                uv=np.zeros((len(seal_v),2),dtype=np.float32),material=material("window_trim",{}))
-            bottom_trims.append({"mesh":seal,"name":f"{label}_lower_seal_side_{'left' if side>0 else 'right'}"})
             # Cut every main-shell triangle whose centroid lies inside the
             # window aperture on this side. Filtering by face-normal angle
             # left slanted triangles behind the pane, which showed through
@@ -377,7 +360,7 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
     if removed:
         body_mesh.update_faces(~remove)
         body_mesh.remove_unreferenced_vertices()
-    return panes, bottom_trims, body_mesh, {"removed_body_faces":removed}
+    return panes, body_mesh, {"removed_body_faces":removed}
 
 
 def main():
@@ -526,7 +509,7 @@ def main():
         })
     if body_mesh_for_glazing is None or frame_mesh_for_glazing is None:
         raise RuntimeError("Missing original body shell or side-window frame mesh")
-    side_glass_panes,window_bottom_trims,body_mesh_for_glazing,glazing_report=build_side_glazing_from_body_and_frame(body_mesh_for_glazing,frame_mesh_for_glazing)
+    side_glass_panes,body_mesh_for_glazing,glazing_report=build_side_glazing_from_body_and_frame(body_mesh_for_glazing,frame_mesh_for_glazing)
     scene.add_geometry(body_mesh_for_glazing,geom_name="main_body_shell",node_name="main_body_shell")
     preview_scene.add_geometry(body_mesh_for_glazing.copy(),geom_name="main_body_shell",node_name="main_body_shell")
     scene.add_geometry(frame_mesh_for_glazing,geom_name="side_window_frame",node_name="side_window_frame")
@@ -537,10 +520,6 @@ def main():
         scene.add_geometry(pane["mesh"],geom_name=pane_name,node_name=pane_name)
         preview_scene.add_geometry(pane["mesh"].copy(),geom_name=pane_name,node_name=pane_name)
         generated_side_glazing.append({k:v for k,v in pane.items() if k!="mesh"})
-    for trim in window_bottom_trims:
-        trim_name=trim["name"]
-        scene.add_geometry(trim["mesh"],geom_name=trim_name,node_name=trim_name)
-        preview_scene.add_geometry(trim["mesh"].copy(),geom_name=trim_name,node_name=trim_name)
     glazing_report["removed_body_faces"]=glazing_report["removed_body_faces"]
     glb=patch_glb_glass_alpha(scene.export(file_type="glb"))
     (OUT/"sonata-all-76-groups.glb").write_bytes(glb)
