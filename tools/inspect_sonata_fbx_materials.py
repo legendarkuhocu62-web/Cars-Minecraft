@@ -56,6 +56,8 @@ if export.returncode == 0 and gltf_path.exists():
             uv_summary["uv_accessor_count"] += int(uv_index is not None)
 summary = {
     "fbx_path_in_archive": fbx_name,
+    "fbx_bytes": len(fbx_path.read_bytes()),
+    "audit_scope": "Compare FBX-exported UV accessors and material/texture references against the OBJ audit; no source files are modified.",
     "texture_files": texture_info,
     "texture_count": len(texture_info),
     "assimp_exit_code": info.returncode,
