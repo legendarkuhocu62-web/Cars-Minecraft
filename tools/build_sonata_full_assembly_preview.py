@@ -140,6 +140,51 @@ def patch_glb_glass_alpha(glb_bytes):
     new_total = 12 + 8 + len(encoded) + len(rest)
     return struct.pack("<4sII", magic, version, new_total) + struct.pack("<I4s", len(encoded), b"JSON") + encoded + rest
 
+
+def build_side_glazing_masks(vertices, polygons):
+    """Return projected outlines of connected side-glass components in OBJ group 051."""
+    from collections import defaultdict
+    from scipy.spatial import ConvexHull
+    parent={}
+    def find(x):
+        parent.setdefault(x,x)
+        if parent[x]!=x: parent[x]=find(parent[x])
+        return parent[x]
+    def union(a,b):
+        ra,rb=find(a),find(b)
+        if ra!=rb: parent[rb]=ra
+    triangles=[]
+    for poly in polygons:
+        ids=[]
+        for token in poly:
+            vi=int(token.split("/")[0]); vi=vi-1 if vi>0 else len(vertices)+vi
+            if 0<=vi<len(vertices): ids.append(vi)
+        for j in range(1,len(ids)-1):
+            tri=(ids[0],ids[j],ids[j+1]); triangles.append(tri)
+            for v in tri: find(v)
+            union(tri[0],tri[1]); union(tri[1],tri[2])
+    comps=defaultdict(set)
+    for tri in triangles: comps[find(tri[0])].update(tri)
+    masks=[]
+    for ids in comps.values():
+        pts=vertices[np.asarray(sorted(ids),dtype=np.int64)]
+        lo=pts.min(axis=0); hi=pts.max(axis=0); size=hi-lo; center=(lo+hi)/2
+        if size[0]<0.35 or size[1]<0.08 or hi[1]<2.55 or abs(center[2])<1.8: continue
+        xy=pts[:,[0,1]]
+        try: hull=ConvexHull(xy)
+        except Exception: continue
+        masks.append({"polygon":xy[hull.vertices],"side":1 if center[2]>0 else -1})
+    if not masks: raise RuntimeError("No side-glass masks found in original group 051")
+    return masks
+
+def points_inside_polygon(points, polygon):
+    x=points[:,0]; y=points[:,1]; inside=np.zeros(len(points),dtype=bool)
+    for i in range(len(polygon)):
+        x1,y1=polygon[i]; x2,y2=polygon[(i+1)%len(polygon)]
+        crosses=((y1>y)!=(y2>y)) & (x < (x2-x1)*(y-y1)/(y2-y1+1e-20)+x1)
+        inside ^= crosses
+    return inside
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(SRC) as z:
@@ -200,6 +245,22 @@ def main():
             if len(ids)>=3:
                 for j in range(1,len(ids)-1): faces.append([ids[0],ids[j],ids[j+1]])
         if not faces: continue
+        face_array=np.asarray(faces,dtype=np.int64)
+        if gid=="desirefx_me_027":
+            masks=build_side_glazing_masks(V,groups.get("desirefx_me_051",[]))
+            source_vertices=np.asarray(outv,dtype=np.float64)
+            tri_source=source_vertices[face_array]
+            centroids=tri_source.mean(axis=1)
+            cross=np.cross(tri_source[:,1]-tri_source[:,0],tri_source[:,2]-tri_source[:,0])
+            lengths=np.linalg.norm(cross,axis=1)
+            nz=np.divide(cross[:,2],lengths,out=np.zeros_like(lengths),where=lengths>1e-12)
+            remove=np.zeros(len(face_array),dtype=bool)
+            for mask in masks:
+                side=mask["side"]
+                facing=(nz>0.12)&(centroids[:,2]>0.5) if side>0 else (nz< -0.12)&(centroids[:,2]<-0.5)
+                remove |= facing & points_inside_polygon(centroids[:,[0,1]],mask["polygon"])
+            face_array=face_array[~remove]
+            faces=face_array.tolist()
         vv=(np.asarray(outv)-origin)*scale
         # Vehicle stands on Y=0, preserve every object's offset in the same frame.
         kind=KNOWN.get(gid,("","unclassified"))[1]
