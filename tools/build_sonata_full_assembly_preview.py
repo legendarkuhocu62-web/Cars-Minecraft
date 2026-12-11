@@ -117,7 +117,7 @@ def material(kind, textures):
         "brake_hardware": ([43, 47, 51, 255], .28, .76),
         "metal_detail": ([155, 162, 168, 255], .82, .34),
         "mirror_housing": ([185, 195, 205, 255], .48, .32),
-        "mirror_glass": ([35, 48, 58, 255], .12, .16),
+        "mirror_glass": ([112, 124, 136, 255], .82, .12),
         "window_trim": ([72, 80, 88, 255], 0.0, .82),
         "glass": ([48, 73, 91, 140], .12, .18),
         "unclassified": ([92, 101, 110, 255], .18, .62),
@@ -145,6 +145,15 @@ def material(kind, textures):
             baseColorFactor=[190, 198, 205, 255],
             metallicFactor=0.48,
             roughnessFactor=0.32,
+        )
+    if kind == "mirror_glass":
+        return trimesh.visual.material.PBRMaterial(
+            name="Opaque reflective side mirror surface",
+            baseColorFactor=[112, 124, 136, 255],
+            metallicFactor=0.82,
+            roughnessFactor=0.12,
+            alphaMode="OPAQUE",
+            doubleSided=True,
         )
     if kind == "glass":
         return trimesh.visual.material.PBRMaterial(
