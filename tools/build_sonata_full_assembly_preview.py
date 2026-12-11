@@ -203,96 +203,128 @@ def points_inside_polygon(points, polygon):
         inside ^= ((y1>y)!=(y2>y)) & (x < (x2-x1)*(y-y1)/(y2-y1+1e-20)+x1)
     return inside
 
-def build_curved_side_glazing_from_frame(frame_mesh):
-    """Build curved glass surfaces from the original 3D window-frame boundary loops."""
+def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
+    """Build front/rear door glass between original upper frame curves and lower door-edge curves."""
     from collections import defaultdict
-    from scipy.spatial import Delaunay, ConvexHull
+    from scipy.spatial import Delaunay
     from scipy.interpolate import RBFInterpolator
-    topo=frame_mesh.copy()
-    topo.merge_vertices(digits_vertex=5)
-    edges=np.sort(topo.edges,axis=1)
-    unique,counts=np.unique(edges,axis=0,return_counts=True)
-    boundary=unique[counts==1]
-    adj=defaultdict(set)
-    for a,b in boundary:
-        adj[int(a)].add(int(b)); adj[int(b)].add(int(a))
-    seen=set(); panes=[]
-    for start in adj:
-        if start in seen: continue
-        stack=[start]; comp=set()
-        while stack:
-            v=stack.pop()
-            if v in comp: continue
-            comp.add(v); seen.add(v); stack.extend(adj[v]-comp)
-        if len(comp)<80 or len(comp)>160 or any(len(adj[v])!=2 for v in comp): continue
-        first=min(comp); loop=[first]; prev=None; cur=first
-        for _ in range(len(comp)+2):
-            nxt=sorted(v for v in adj[cur] if v!=prev)
-            if not nxt: break
-            nxt=nxt[0] if nxt[0]!=first or len(nxt)==1 else nxt[-1]
-            if nxt==first: break
-            loop.append(nxt); prev,cur=cur,nxt
-        if len(loop)!=len(comp): continue
-        boundary3d=topo.vertices[np.asarray(loop,dtype=np.int64)].copy()
-        lo=boundary3d.min(0); hi=boundary3d.max(0); size=hi-lo; center=(lo+hi)/2
-        if size[0]<1.0 or size[1]<0.6 or size[2]>0.8 or abs(center[2])<1.8: continue
-        # The source loop is the curved upper edge of the aperture, not
-        # a closed glass outline. Complete it with the lower beltline edge.
-        curve=boundary3d.copy()
-        if curve[0,1]>curve[-1,1]:
-            curve=curve[::-1].copy()
-        p0=curve[0]; p1=curve[-1]
-        bottom_y=min(float(p0[1]),float(p1[1]))
-        base_count=max(16,int(np.ceil(abs(p1[0]-p0[0])/0.04))+1)
-        base_x=np.linspace(p0[0],p1[0],base_count)
-        base_z=np.linspace(p0[2],p1[2],base_count)
-        base_points=np.column_stack([base_x,np.full(base_count,bottom_y),base_z])
-        polygon=np.vstack([curve[:,[0,1]],[p1[0],bottom_y],[p0[0],bottom_y]])
-        fit_xy=np.vstack([curve[:,[0,1]],base_points[:,[0,1]]])
-        fit_z=np.concatenate([curve[:,2],base_points[:,2]])
-        xy_unique, unique_idx=np.unique(np.round(fit_xy,6),axis=0,return_index=True)
-        z_unique=fit_z[unique_idx]
-        lo=np.array([min(curve[:,0].min(),p1[0],p0[0]),bottom_y,min(curve[:,2].min(),base_z.min())])
-        hi=np.array([max(curve[:,0].max(),p1[0],p0[0]),curve[:,1].max(),max(curve[:,2].max(),base_z.max())])
-        if len(xy_unique)<20: continue
-        try:
-            surface=RBFInterpolator(xy_unique,z_unique,kernel="thin_plate_spline",smoothing=1e-6,degree=1)
-        except Exception as exc:
-            raise RuntimeError(f"Could not fit curved side glazing surface: {exc}")
-        spacing=0.035
-        nx=max(3,int(np.ceil(size[0]/spacing))+1)
-        ny=max(3,int(np.ceil(size[1]/spacing))+1)
-        gx=np.linspace(lo[0],hi[0],nx)
-        gy=np.linspace(lo[1],hi[1],ny)
-        grid=np.array([(x,y) for x in gx for y in gy],dtype=np.float64)
-        inside=points_inside_polygon(grid,polygon)
-        inner_xy=grid[inside]
-        if len(inner_xy)<20: raise RuntimeError("Insufficient interior samples for curved side glazing")
-        inner_z=surface(inner_xy)
-        inner_z=np.clip(inner_z,lo[2]-0.03,hi[2]+0.03)
-        all_xy=np.vstack([polygon,inner_xy])
-        polygon_z=np.concatenate([curve[:,2],[p1[2],p0[2]]])
-        all_z=np.concatenate([polygon_z,inner_z])
-        try:
-            faces=Delaunay(all_xy).simplices
-        except Exception as exc:
-            raise RuntimeError(f"Could not triangulate curved side glazing: {exc}")
-        centroids=all_xy[faces].mean(axis=1)
-        keep=points_inside_polygon(centroids,polygon)
-        faces=faces[keep]
-        if len(faces)<150: raise RuntimeError(f"Curved window pane unexpectedly sparse: {len(faces)} triangles")
+
+    def boundary_components(mesh):
+        topo=mesh.copy()
+        topo.merge_vertices(digits_vertex=5)
+        edges=np.sort(topo.edges,axis=1)
+        unique,counts=np.unique(edges,axis=0,return_counts=True)
+        adj=defaultdict(set)
+        for a,b in unique[counts==1]:
+            adj[int(a)].add(int(b)); adj[int(b)].add(int(a))
+        seen=set(); comps=[]
+        for start in adj:
+            if start in seen: continue
+            stack=[start]; comp=set()
+            while stack:
+                v=stack.pop()
+                if v in comp: continue
+                comp.add(v); seen.add(v); stack.extend(adj[v]-comp)
+            if len(comp)>60:
+                comps.append(topo.vertices[np.asarray(sorted(comp),dtype=np.int64)])
+        return comps
+
+    def curve_samples(points, mode):
+        points=np.asarray(points,dtype=np.float64)
+        order=np.argsort(points[:,0]); points=points[order]
+        bins=np.round(points[:,0],4)
+        xs=np.unique(bins)
+        out=[]
+        for x in xs:
+            q=points[bins==x]
+            y=float(np.max(q[:,1]) if mode=="top" else np.mean(q[:,1]))
+            z=float(np.mean(q[:,2]))
+            out.append([float(np.mean(q[:,0])),y,z])
+        return np.asarray(out,dtype=np.float64)
+
+    frame_comps=boundary_components(frame_mesh)
+    lower_front={}; upper_front={}; upper_rear={}
+    for pts in frame_comps:
+        size=pts.max(0)-pts.min(0); center=pts.mean(0)
+        if abs(center[2])<1.8: continue
         side=1 if center[2]>0 else -1
-        vertices=np.column_stack([all_xy,all_z])
-        vertices[:,2]+=side*0.0015
-        pane=trimesh.Trimesh(vertices=vertices,faces=faces,process=False)
-        pane.visual=trimesh.visual.texture.TextureVisuals(
-            uv=np.zeros((len(vertices),2),dtype=np.float32),material=material("glass",{}))
-        panes.append({"mesh":pane,"side":side,"boundary_vertices":len(loop),
-                      "interior_samples":len(inner_xy),"triangles":len(faces),
-                      "bounds_min":lo.tolist(),"bounds_max":hi.tolist()})
-    if len(panes)!=4:
-        raise RuntimeError(f"Expected four original side-window boundary loops, found {len(panes)}")
-    return panes
+        if size[0]>3.2 and size[1]<0.18 and size[2]<0.18 and center[0]<0:
+            lower_front[side]=curve_samples(pts,"bottom")
+        elif size[0]>3.2 and size[1]>1.0 and center[0]<0:
+            upper_front[side]=curve_samples(pts,"top")
+        elif size[0]>2.0 and 0.18<size[1]<0.42 and 0.8<center[0]<3.0:
+            upper_rear[side]=curve_samples(pts,"top")
+
+    body_comps=boundary_components(body_mesh)
+    lower_rear={}
+    for pts in body_comps:
+        size=pts.max(0)-pts.min(0); center=pts.mean(0)
+        if not (3.0<size[0]<4.5 and size[1]>2.0 and 0.25<size[2]<0.65):
+            continue
+        side=1 if center[2]>0 else -1
+        if center[0]>0:
+            q=pts[(pts[:,1]>3.0)&(pts[:,0]>0.5)&(pts[:,0]<3.7)]
+            if len(q)>20:
+                lower_rear[side]=curve_samples(q,"top")
+
+    panes=[]; remove=np.zeros(len(body_mesh.faces),dtype=bool)
+    face_centers=body_mesh.vertices[body_mesh.faces].mean(axis=1)
+    face_normals=body_mesh.face_normals
+    for side in (1,-1):
+        for label,top,bottom in (
+            ("front",upper_front.get(side),lower_front.get(side)),
+            ("rear_door",upper_rear.get(side),lower_rear.get(side)),
+        ):
+            if top is None or bottom is None:
+                raise RuntimeError(f"Missing original {label} window boundary on side {side}")
+            xlo=max(top[:,0].min(),bottom[:,0].min())
+            xhi=min(top[:,0].max(),bottom[:,0].max())
+            if xhi-xlo<1.2:
+                raise RuntimeError(f"Insufficient overlap for {label} window boundary on side {side}")
+            xs=np.linspace(xlo,xhi,160)
+            top3=np.column_stack([xs,np.interp(xs,top[:,0],top[:,1]),np.interp(xs,top[:,0],top[:,2])])
+            bot3=np.column_stack([xs,np.interp(xs,bottom[:,0],bottom[:,1]),np.interp(xs,bottom[:,0],bottom[:,2])])
+            polygon3=np.vstack([top3,bot3[::-1]])
+            polygon=polygon3[:,:2]
+            fit_xy=polygon3[:,:2]
+            fit_z=polygon3[:,2]
+            try:
+                surface=RBFInterpolator(fit_xy,fit_z,kernel="thin_plate_spline",smoothing=1e-5,degree=1)
+            except Exception as exc:
+                raise RuntimeError(f"Could not fit {label} side glass: {exc}")
+            lo=polygon.min(0); hi=polygon.max(0); spacing=0.035
+            gx=np.linspace(lo[0],hi[0],max(3,int(np.ceil((hi[0]-lo[0])/spacing))+1))
+            gy=np.linspace(lo[1],hi[1],max(3,int(np.ceil((hi[1]-lo[1])/spacing))+1))
+            grid=np.array([(x,y) for x in gx for y in gy],dtype=np.float64)
+            inner=grid[points_inside_polygon(grid,polygon)]
+            if len(inner)<30:
+                raise RuntimeError(f"Insufficient interior points for {label} window on side {side}")
+            iz=surface(inner)
+            all_xy=np.vstack([polygon,inner])
+            all_z=np.concatenate([polygon3[:,2],iz])
+            faces=Delaunay(all_xy).simplices
+            keep=points_inside_polygon(all_xy[faces].mean(axis=1),polygon)
+            faces=faces[keep]
+            if len(faces)<250:
+                raise RuntimeError(f"Window surface too sparse for {label} side {side}: {len(faces)} triangles")
+            vertices=np.column_stack([all_xy,all_z])
+            vertices[:,2]+=side*0.003
+            pane=trimesh.Trimesh(vertices=vertices,faces=faces,process=False)
+            if side<0:
+                pane.faces=pane.faces[:,::-1]
+            pane.visual=trimesh.visual.texture.TextureVisuals(
+                uv=np.zeros((len(vertices),2),dtype=np.float32),material=material("glass",{}))
+            panes.append({"mesh":pane,"name":f"{label}_side_{'left' if side>0 else 'right'}",
+                          "triangles":len(faces),"boundary_samples":len(polygon3),
+                          "interior_samples":len(inner),"bounds_min":vertices.min(0).tolist(),
+                          "bounds_max":vertices.max(0).tolist()})
+            facing=(face_normals[:,2]>0.12)&(face_centers[:,2]>0.5) if side>0 else (face_normals[:,2]<-0.12)&(face_centers[:,2]<-0.5)
+            remove |= facing & points_inside_polygon(face_centers[:,[0,1]],polygon)
+    removed=int(remove.sum())
+    if removed:
+        body_mesh.update_faces(~remove)
+        body_mesh.remove_unreferenced_vertices()
+    return panes, body_mesh, {"removed_body_faces":removed}
 
 
 def main():
@@ -333,6 +365,7 @@ def main():
     preview_scene=trimesh.Scene()
     report=[]
     frame_mesh_for_glazing=None
+    body_mesh_for_glazing=None
     for gid, polygons in groups.items():
         if not polygons: continue
         lookup={}; outv=[]; outuv=[]; outvn=[]; faces=[]; missing=0; missing_normals=0; invalid=0
@@ -405,10 +438,10 @@ def main():
             # the full PBR baseColorFactor/metallic/roughness material.
             placeholder_uv=np.zeros((len(outv),2),dtype=np.float32)
             mesh.visual=trimesh.visual.texture.TextureVisuals(uv=placeholder_uv,material=material(kind, textures))
-        if gid=="desirefx_me_051":
+        if gid=="desirefx_me_027":
+            body_mesh_for_glazing=mesh
+        elif gid=="desirefx_me_051":
             frame_mesh_for_glazing=mesh
-            scene.add_geometry(mesh,geom_name=name,node_name=name)
-            preview_scene.add_geometry(mesh.copy(),geom_name=name,node_name=name)
         elif tire_parts:
             for suffix,part in tire_parts:
                 part_name=f"{name}_{suffix}"
@@ -423,15 +456,20 @@ def main():
             "missing_uv_corners":missing,"missing_normal_corners":missing_normals,"invalid_vertices":invalid,
             "bounds":np.array([vv.min(axis=0),vv.max(axis=0)]).round(5).tolist()
         })
-    if frame_mesh_for_glazing is None:
-        raise RuntimeError("Missing original side-window frame mesh")
-    side_glass_panes=build_curved_side_glazing_from_frame(frame_mesh_for_glazing)
+    if body_mesh_for_glazing is None or frame_mesh_for_glazing is None:
+        raise RuntimeError("Missing original body shell or side-window frame mesh")
+    side_glass_panes,body_mesh_for_glazing,glazing_report=build_side_glazing_from_body_and_frame(body_mesh_for_glazing,frame_mesh_for_glazing)
+    scene.add_geometry(body_mesh_for_glazing,geom_name="main_body_shell",node_name="main_body_shell")
+    preview_scene.add_geometry(body_mesh_for_glazing.copy(),geom_name="main_body_shell",node_name="main_body_shell")
+    scene.add_geometry(frame_mesh_for_glazing,geom_name="side_window_frame",node_name="side_window_frame")
+    preview_scene.add_geometry(frame_mesh_for_glazing.copy(),geom_name="side_window_frame",node_name="side_window_frame")
     generated_side_glazing=[]
-    for idx,pane in enumerate(side_glass_panes,1):
-        pane_name=f"curved_side_glass_pane_{idx}"
+    for pane in side_glass_panes:
+        pane_name=pane["name"]
         scene.add_geometry(pane["mesh"],geom_name=pane_name,node_name=pane_name)
         preview_scene.add_geometry(pane["mesh"].copy(),geom_name=pane_name,node_name=pane_name)
-        generated_side_glazing.append({"name":pane_name,"boundary_vertices":pane["boundary_vertices"],"interior_samples":pane["interior_samples"],"triangles":pane["triangles"],"bounds_min":pane["bounds_min"],"bounds_max":pane["bounds_max"],"method":"curved RBF surface interpolated from original 3D frame loop"})
+        generated_side_glazing.append({k:v for k,v in pane.items() if k!="mesh"})
+    glazing_report["removed_body_faces"]=glazing_report["removed_body_faces"]
     glb=patch_glb_glass_alpha(scene.export(file_type="glb"))
     (OUT/"sonata-all-76-groups.glb").write_bytes(glb)
     preview_glb=patch_glb_glass_alpha(preview_scene.export(file_type="glb"))
@@ -450,7 +488,7 @@ def main():
                         "specular.jpg":"unverified radial reflection map; excluded",
                         },
             "body_paint":"Clean brighter metallic-silver PBR material only; archive contains no verified factory body-paint image."
-        },"mobile_lod_profile":"100% source geometry for every OBJ group; no mesh decimation; four side-window panes fitted as curved surfaces from original 3D frame loops; groups 053/076 use dark opaque glazing; group 074 remains divider/trim; matte dark mirror face; clean silver PBR paint; no white tire decal; Draco compression in CI",
+        },"mobile_lod_profile":"100% source geometry for every OBJ group except original body faces reassigned to glass; no mesh decimation; front and rear-door glass fitted between actual upper frame and lower door-edge curves; groups 053/076 retain dark glazing; group 074 remains divider/trim; matte dark mirror face; clean silver PBR paint; no white tire decal; Draco compression in CI",
         "exported_group_count":len(report),"generated_side_glazing":generated_side_glazing,"total_triangles":sum(x["triangles"] for x in report)+sum(x["triangles"] for x in generated_side_glazing),
         "body_length_source_units":float(xmax-xmin),"target_body_length":TARGET_LENGTH,
         "scale":scale,"origin_source_units":origin.tolist(),
@@ -464,7 +502,7 @@ def main():
             "All OBJ groups are included, but object names are not reliable semantic labels.",
             "Four repeated wheel-inner groups 003/009/015/021 receive a darker cast-iron rotor finish. Additional repeated wheel-area groups 004-007, 010-013, 016-019 and 022-025 receive provisional dark brake-hardware / metallic-detail finishes; exact caliper-vs-bracket sub-part identity is not proven by OBJ names.",
             "Groups 062 and 063 are paired mirror-position meshes. Group 062 is the two original oval mirror-face surfaces; group 063 contains the surrounding mirror shell/rim and stalk. The mirror face uses an opaque matte dark material to avoid the previous bright patchy reflection.",
-            "Groups 027, 067 and 075 are painted exterior/roof panels. Group 051 is the original side-window surround/frame. Four curved side-glass surfaces are interpolated from the original 3D frame boundary loops, not flat convex-hull plates. Group 074 remains window divider/trim; group 076 is rear-quarter glazing and group 053 is the front-windshield glazing candidate.",
+            "Groups 027, 067 and 075 are painted exterior/roof panels. Side-door glass is reconstructed between the original upper curves in group 051 and the lower door-edge contours in the body shell; both curves supply the 3D depth so the panes follow the car side. Group 074 remains window divider/trim; group 076 is rear-quarter glazing and group 053 is the front-windshield glazing candidate.",
             "No supplied image textures are applied in this pass because their per-part UV mapping is not verified; radial maps previously caused unwanted wheel/surface patterns.",
             "Body paint, cabin, glass, lamps and trim use clean PBR material assignments; body paint is a clean provisional metallic silver, not an original factory texture. Tires remain clean matte black with no sidewall decal; scratch/grunge and unverified radial maps remain excluded.",
             "The original OBJ MTL does not link the supplied images to semantic vehicle parts. No factory texture-to-part mapping is claimed.",
