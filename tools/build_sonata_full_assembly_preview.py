@@ -271,7 +271,8 @@ def build_curved_side_glazing_from_frame(frame_mesh):
         inner_z=surface(inner_xy)
         inner_z=np.clip(inner_z,lo[2]-0.03,hi[2]+0.03)
         all_xy=np.vstack([polygon,inner_xy])
-        all_z=np.concatenate([boundary3d[:,2],inner_z])
+        polygon_z=np.concatenate([curve[:,2],[p1[2],p0[2]]])
+        all_z=np.concatenate([polygon_z,inner_z])
         try:
             faces=Delaunay(all_xy).simplices
         except Exception as exc:
