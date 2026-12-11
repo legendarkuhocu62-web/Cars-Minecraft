@@ -1,0 +1,28 @@
+name: Inspect Sonata FBX materials
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "tools/inspect_sonata_fbx_materials.py"
+      - ".github/workflows/inspect-sonata-fbx-materials.yml"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Assimp
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y assimp-utils
+      - name: Inspect FBX material assignments
+        run: python3 tools/inspect_sonata_fbx_materials.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonata-fbx-material-inspection
+          path: |
+            build/sonata-fbx-material-report.txt
+            build/sonata-fbx-material-summary.json
+          if-no-files-found: error
+          retention-days: 30
