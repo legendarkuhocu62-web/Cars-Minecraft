@@ -1,5 +1,5 @@
 name: Build full Sonata assembly preview
-# Rebuild trigger: body, roof and glazing material pass.
+# Rebuild trigger: body, roof, glazing transparency export correction.
 on:
   workflow_dispatch:
   push:
