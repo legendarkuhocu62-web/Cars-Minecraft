@@ -15,7 +15,7 @@ KNOWN = {
     # Roof is a separate large exterior panel. Keep it painted, never glass.
     "desirefx_me_075": ("roof_panel", "body"),
     # Transparent glazing candidates identified as thin curved panes.
-    "desirefx_me_051": ("side_window_glazing", "glass"),
+    "desirefx_me_051": ("side_window_frame", "window_trim"),
     "desirefx_me_053": ("rear_windshield_glass", "glass"),
     "desirefx_me_074": ("window_divider_and_frame", "window_trim"),
     "desirefx_me_076": ("front_windshield_glazing", "glass"),
@@ -141,40 +141,62 @@ def patch_glb_glass_alpha(glb_bytes):
     return struct.pack("<4sII", magic, version, new_total) + struct.pack("<I4s", len(encoded), b"JSON") + encoded + rest
 
 
-def build_side_glazing_masks(vertices, polygons):
-    """Return projected outlines of connected side-glass components in OBJ group 051."""
+def build_side_glazing_masks(vertices, polygons, origin, scale):
+    """Build four panes from exact closed window-frame loops in source group 051."""
     from collections import defaultdict
-    from scipy.spatial import ConvexHull
-    parent={}
-    def find(x):
-        parent.setdefault(x,x)
-        if parent[x]!=x: parent[x]=find(parent[x])
-        return parent[x]
-    def union(a,b):
-        ra,rb=find(a),find(b)
-        if ra!=rb: parent[rb]=ra
-    triangles=[]
+    from scipy.spatial import Delaunay
+    edge_counts=defaultdict(int)
     for poly in polygons:
         ids=[]
         for token in poly:
             vi=int(token.split("/")[0]); vi=vi-1 if vi>0 else len(vertices)+vi
             if 0<=vi<len(vertices): ids.append(vi)
         for j in range(1,len(ids)-1):
-            tri=(ids[0],ids[j],ids[j+1]); triangles.append(tri)
-            for v in tri: find(v)
-            union(tri[0],tri[1]); union(tri[1],tri[2])
-    comps=defaultdict(set)
-    for tri in triangles: comps[find(tri[0])].update(tri)
-    masks=[]
-    for ids in comps.values():
-        pts=vertices[np.asarray(sorted(ids),dtype=np.int64)]
-        lo=pts.min(axis=0); hi=pts.max(axis=0); size=hi-lo; center=(lo+hi)/2
-        if size[0]<0.35 or size[1]<0.08 or hi[1]<2.55 or abs(center[2])<1.8: continue
-        xy=pts[:,[0,1]]
-        try: hull=ConvexHull(xy)
+            tri=(ids[0],ids[j],ids[j+1])
+            for a,b in ((tri[0],tri[1]),(tri[1],tri[2]),(tri[2],tri[0])):
+                edge_counts[tuple(sorted((a,b)))]+=1
+    adj=defaultdict(set)
+    for (a,b),count in edge_counts.items():
+        if count==1: adj[a].add(b); adj[b].add(a)
+    seen=set(); masks=[]
+    for start in adj:
+        if start in seen: continue
+        stack=[start]; comp=set()
+        while stack:
+            v=stack.pop()
+            if v in comp: continue
+            comp.add(v); seen.add(v); stack.extend(adj[v]-comp)
+        if len(comp)<80 or len(comp)>160 or any(len(adj[v])!=2 for v in comp): continue
+        first=min(comp); loop=[first]; prev=None; cur=first
+        for _ in range(len(comp)+2):
+            nxt=sorted(v for v in adj[cur] if v!=prev)
+            if not nxt: break
+            candidate=nxt[0] if nxt[0]!=first or len(nxt)==1 else nxt[-1]
+            if candidate==first: break
+            loop.append(candidate); prev,cur=cur,candidate
+        if len(loop)!=len(comp): continue
+        pts=vertices[np.asarray(loop,dtype=np.int64)]
+        lo=pts.min(0); hi=pts.max(0); size=hi-lo; center=(lo+hi)/2
+        sx,sy,sz=size
+        if sx<1.0 or sy<0.6 or sz>0.8 or abs(center[2])<1.8: continue
+        polygon=pts[:,[0,1]]
+        try: tri=Delaunay(polygon)
         except Exception: continue
-        masks.append({"polygon":xy[hull.vertices],"side":1 if center[2]>0 else -1})
-    if not masks: raise RuntimeError("No side-glass masks found in original group 051")
+        faces=[]
+        for face in tri.simplices:
+            if points_inside_polygon(polygon[face].mean(axis=0)[None,:],polygon)[0]:
+                faces.append(face.tolist())
+        if not faces: continue
+        side=1 if center[2]>0 else -1
+        pane_pts=pts.copy(); pane_pts[:,2]+=side*1.5
+        mesh=trimesh.Trimesh(vertices=(pane_pts-origin)*scale,faces=np.asarray(faces,dtype=np.int64),process=False)
+        mesh.visual=trimesh.visual.texture.TextureVisuals(
+            uv=np.zeros((len(pane_pts),2),dtype=np.float32),material=material("glass",{}))
+        masks.append({"polygon":polygon,"side":side,"mesh":mesh,
+                      "bounds_min":lo.tolist(),"bounds_max":hi.tolist(),
+                      "boundary_vertices":len(loop),"triangles":len(faces)})
+    if len(masks)!=4:
+        raise RuntimeError(f"Expected four side-window boundary loops in group 051, found {len(masks)}")
     return masks
 
 def points_inside_polygon(points, polygon):
@@ -222,6 +244,7 @@ def main():
     scene=trimesh.Scene()
     preview_scene=trimesh.Scene()
     report=[]
+    side_glass_masks=[]
     for gid, polygons in groups.items():
         if not polygons: continue
         lookup={}; outv=[]; outuv=[]; outvn=[]; faces=[]; missing=0; missing_normals=0; invalid=0
@@ -247,7 +270,8 @@ def main():
         if not faces: continue
         face_array=np.asarray(faces,dtype=np.int64)
         if gid=="desirefx_me_027":
-            masks=build_side_glazing_masks(V,groups.get("desirefx_me_051",[]))
+            masks=build_side_glazing_masks(V,groups.get("desirefx_me_051",[]),origin,scale)
+            side_glass_masks=masks
             source_vertices=np.asarray(outv,dtype=np.float64)
             tri_source=source_vertices[face_array]
             centroids=tri_source.mean(axis=1)
@@ -302,6 +326,12 @@ def main():
             "missing_uv_corners":missing,"missing_normal_corners":missing_normals,"invalid_vertices":invalid,
             "bounds":np.array([vv.min(axis=0),vv.max(axis=0)]).round(5).tolist()
         })
+    generated_side_glazing=[]
+    for idx,mask in enumerate(side_glass_masks,1):
+        pane_name=f"side_glass_pane_{idx}"
+        scene.add_geometry(mask["mesh"],geom_name=pane_name,node_name=pane_name)
+        preview_scene.add_geometry(mask["mesh"].copy(),geom_name=pane_name,node_name=pane_name)
+        generated_side_glazing.append({"name":pane_name,"boundary_vertices":mask["boundary_vertices"],"triangles":mask["triangles"],"bounds_min":mask["bounds_min"],"bounds_max":mask["bounds_max"]})
     glb=patch_glb_glass_alpha(scene.export(file_type="glb"))
     (OUT/"sonata-all-76-groups.glb").write_bytes(glb)
     preview_glb=patch_glb_glass_alpha(preview_scene.export(file_type="glb"))
@@ -320,8 +350,8 @@ def main():
                         "specular.jpg":"unverified radial reflection map; excluded",
                         "Toyo_Proxes_CT01.jpg":"sidewall decal UV placement not verified; not stretched over tire"},
             "body_paint":"Clean silver PBR material only; archive contains no verified factory body-paint image."
-        },"mobile_lod_profile":"100% source geometry for every OBJ group; no mesh decimation; original side-window and windshield meshes retained with dark opaque glazing; silver PBR body paint; Draco compression in CI",
-        "exported_group_count":len(report),"total_triangles":sum(x["triangles"] for x in report),
+        },"mobile_lod_profile":"100% source geometry for every OBJ group; no mesh decimation; four side-glass panes reconstructed from exact closed loops of original window-frame group 051; dark opaque glazing and silver PBR body paint; Draco compression in CI",
+        "exported_group_count":len(report),"generated_side_glazing":generated_side_glazing,"total_triangles":sum(x["triangles"] for x in report)+sum(x["triangles"] for x in generated_side_glazing),
         "body_length_source_units":float(xmax-xmin),"target_body_length":TARGET_LENGTH,
         "scale":scale,"origin_source_units":origin.tolist(),
         "uv_complete_groups":sum(x["missing_uv_corners"]==0 for x in report),
@@ -334,7 +364,7 @@ def main():
             "All OBJ groups are included, but object names are not reliable semantic labels.",
             "Four repeated wheel-inner groups 003/009/015/021 receive a darker cast-iron rotor finish. Additional repeated wheel-area groups 004-007, 010-013, 016-019 and 022-025 receive provisional dark brake-hardware / metallic-detail finishes; exact caliper-vs-bracket sub-part identity is not proven by OBJ names.",
             "Groups 062 and 063 are paired mirror-position meshes; 063 is assigned the housing finish and 062 a provisional reflective mirror-glass finish. Their exact sub-part boundaries remain to be confirmed in the Android viewer.",
-            "Groups 027, 067 and 075 are painted exterior/roof panels. Original source groups 051, 053 and 076 provide the side-window and windshield glazing; group 074 is dark window divider/trim. The original pane geometry is preserved without synthetic replacements.",
+            "Groups 027, 067 and 075 are painted exterior/roof panels. Group 051 supplies the exact four side-window frame loops; glass panes are fitted to those loops and overlapping body-shell faces are removed. Groups 053 and 076 retain their original dark glass/edge materials; group 074 remains window divider/trim.",
             "No supplied image textures are applied in this pass because their per-part UV mapping is not verified; radial maps previously caused unwanted wheel/surface patterns.",
             "Body paint, cabin, glass, lamps and trim use clean PBR material assignments; body paint is a provisional silver material, not an original factory texture.",
             "The original OBJ MTL does not link the supplied images to semantic vehicle parts. No factory texture-to-part mapping is claimed.",
