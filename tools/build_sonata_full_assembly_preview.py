@@ -560,6 +560,8 @@ def main():
             roof_mesh_for_glazing=mesh
         elif gid=="desirefx_me_053":
             windshield_mesh_for_cut=mesh
+            scene.add_geometry(mesh,geom_name=name,node_name=name)
+            preview_scene.add_geometry(mesh.copy(),geom_name=name,node_name=name)
         elif tire_parts:
             for suffix,part in tire_parts:
                 part_name=f"{name}_{suffix}"
