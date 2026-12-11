@@ -158,7 +158,7 @@ def build_glazing_from_body_boundaries(vertices, body_polygons, origin, scale):
     adj=defaultdict(set)
     for (a,b),count in edge_counts.items():
         if count==1: adj[a].add(b); adj[b].add(a)
-    seen=set(); found=[]
+    seen=set(); found=[]; pane_serial={"side_window":0}
     for start in adj:
         if start in seen: continue
         stack=[start]; comp=set()
@@ -219,11 +219,16 @@ def build_glazing_from_body_boundaries(vertices, body_polygons, origin, scale):
             uv=np.zeros((len(pane_pts),2),dtype=np.float32),
             material=material("glass",{})
         )
-        found.append((label,mesh,{"boundary_vertices":len(loop),"triangles":len(faces),
+        if label=="side_window":
+            pane_serial[label]+=1
+            unique_name=f"side_window_{pane_serial[label]}"
+        else:
+            unique_name=label
+        found.append((unique_name,mesh,{"boundary_vertices":len(loop),"triangles":len(faces),
             "bounds_min":lo.tolist(),"bounds_max":hi.tolist(),"center":center.tolist()}))
     # Exactly four side windows (front/rear on both sides) and two windshields
     # should be present in this source body. Refuse to silently ship partial panes.
-    side_count=sum(1 for x in found if x[0]=="side_window")
+    side_count=sum(1 for x in found if x[0].startswith("side_window_"))
     front_count=sum(1 for x in found if x[0]=="front_windshield")
     rear_count=sum(1 for x in found if x[0]=="rear_windshield")
     if (side_count,front_count,rear_count)!=(4,1,1):
