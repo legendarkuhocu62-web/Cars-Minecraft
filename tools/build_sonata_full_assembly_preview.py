@@ -114,7 +114,7 @@ def save_uv_fit_preview(image, uv, faces, path, normals=None, sidewall_only=Fals
 
 def material(kind, textures):
     colors = {
-        "body": ([185, 198, 210, 255], .62, .28),
+        "body": ([205, 215, 225, 255], .35, .36),
         "cabin": ([34, 38, 42, 255], .04, .86),
         "rim": ([180, 190, 200, 255], .82, .27),
         "tire": ([24, 26, 28, 255], 0.0, .98),
@@ -296,10 +296,10 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
                 return np.convolve(padded,np.ones(window)/window,mode="valid")
             xs=np.linspace(xlo,xhi,240)
             # Low-pass the source frame samples without spline overshoot.
-            top_y=PchipInterpolator(top[:,0],smooth_samples(top[:,1],7))(xs)
-            top_z=PchipInterpolator(top[:,0],smooth_samples(top[:,2],11))(xs)
-            bot_y=PchipInterpolator(bottom[:,0],smooth_samples(bottom[:,1],7))(xs)
-            bot_z=PchipInterpolator(bottom[:,0],smooth_samples(bottom[:,2],11))(xs)
+            top_y=PchipInterpolator(top[:,0],smooth_samples(top[:,1],13))(xs)
+            top_z=PchipInterpolator(top[:,0],smooth_samples(top[:,2],15))(xs)
+            bot_y=PchipInterpolator(bottom[:,0],smooth_samples(bottom[:,1],17))(xs)
+            bot_z=PchipInterpolator(bottom[:,0],smooth_samples(bottom[:,2],15))(xs)
             valid=top_y>bot_y+0.008
             ids=np.flatnonzero(valid)
             if len(ids)<40:
@@ -464,7 +464,7 @@ def main():
             if gid=="desirefx_me_003":
                 save_uv_fit_preview(textures.get("rim_diffuse"),uv_array,np.asarray(faces),OUT/"uv-fit-rotor-003.png")
             mesh.visual=trimesh.visual.texture.TextureVisuals(uv=uv_array,material=material(kind, textures))
-            if kind=="tire" and textures.get("tire_sidewall_decal") is not None:
+            if False and kind=="tire" and textures.get("tire_sidewall_decal") is not None:
                 face_array=np.asarray(faces,dtype=np.int64)
                 face_uv=uv_array[face_array].mean(axis=1)
                 radius=np.linalg.norm(face_uv-np.array([0.5,0.5]),axis=1)
