@@ -43,3 +43,5 @@ fig.tight_layout(rect=[0,0,1,0.985]); Path("build").mkdir(exist_ok=True)
 fig.savefig("build/sonata-isolated-object-catalog.png", dpi=170)
 print(f"Rendered {len(valid)} isolated OBJ objects.")
 # Revision to ensure the catalog workflow is triggered on main.
+
+# Refresh full object catalog to identify the actual glazing meshes.
