@@ -287,8 +287,13 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
             top_z=PchipInterpolator(top[:,0],top[:,2])(xs)
             bot_y=PchipInterpolator(bottom[:,0],bottom[:,1])(xs)
             bot_z=PchipInterpolator(bottom[:,0],bottom[:,2])(xs)
-            if np.any(top_y<=bot_y):
-                raise RuntimeError(f"Crossed upper/lower curves for {label} window on side {side}")
+            valid=top_y>bot_y+0.008
+            ids=np.flatnonzero(valid)
+            if len(ids)<40:
+                raise RuntimeError(f"Upper/lower curves do not enclose enough area for {label} window on side {side}")
+            lo_i,hi_i=ids[0],ids[-1]+1
+            xs=xs[lo_i:hi_i]; top_y=top_y[lo_i:hi_i]; top_z=top_z[lo_i:hi_i]
+            bot_y=bot_y[lo_i:hi_i]; bot_z=bot_z[lo_i:hi_i]
             polygon3=np.vstack([np.column_stack([xs,top_y,top_z]),
                                 np.column_stack([xs[::-1],bot_y[::-1],bot_z[::-1]])])
             polygon=polygon3[:,:2]
