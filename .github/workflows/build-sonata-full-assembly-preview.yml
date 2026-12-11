@@ -1,5 +1,5 @@
 name: Build full Sonata assembly preview
-# Rebuild trigger: reduce metallic reflections and darken glass for Android viewer.
+# Rebuild trigger: apply Toyo sidewall and alloy surface maps; keep all finishes clean without scratches.
 on:
   workflow_dispatch:
   push:
