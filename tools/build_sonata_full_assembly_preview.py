@@ -220,7 +220,7 @@ def points_inside_polygon(points, polygon):
         inside ^= ((y1>y)!=(y2>y)) & (x < (x2-x1)*(y-y1)/(y2-y1+1e-20)+x1)
     return inside
 
-def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
+def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
     """Build front/rear door glass between original upper frame curves and lower door-edge curves."""
     from collections import defaultdict
     from scipy.spatial import Delaunay
@@ -284,7 +284,7 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
             if len(q)>20:
                 lower_rear[side]=curve_samples(q,"top")
 
-    panes=[]; remove=np.zeros(len(body_mesh.faces),dtype=bool)
+    panes=[]; remove=np.zeros(len(body_mesh.faces),dtype=bool); roof_remove=np.zeros(len(roof_mesh.faces),dtype=bool)
     face_centers=body_mesh.vertices[body_mesh.faces].mean(axis=1)
     face_normals=body_mesh.face_normals
     for side in (1,-1):
@@ -376,11 +376,21 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
                         (face_centers[:,1]<=pane_hi[1]+0.008))
             on_side=(face_centers[:,2]>1.8) if side>0 else (face_centers[:,2]<-1.8)
             remove |= on_side & inside_box
+            roof_centers=roof_mesh.triangles_center
+            roof_side=(roof_centers[:,2]>1.8) if side>0 else (roof_centers[:,2]<-1.8)
+            roof_tri_xy=roof_mesh.vertices[roof_mesh.faces][:,:,:2]
+            roof_vertex_inside=points_inside_polygon(roof_tri_xy.reshape(-1,2),polygon).reshape(-1,3).any(axis=1)
+            roof_center_inside=points_inside_polygon(roof_centers[:,[0,1]],polygon)
+            roof_remove |= roof_side & (roof_center_inside | roof_vertex_inside)
     removed=int(remove.sum())
+    roof_removed=int(roof_remove.sum())
     if removed:
         body_mesh.update_faces(~remove)
         body_mesh.remove_unreferenced_vertices()
-    return panes, body_mesh, {"removed_body_faces":removed}
+    if roof_removed:
+        roof_mesh.update_faces(~roof_remove)
+        roof_mesh.remove_unreferenced_vertices()
+    return panes, body_mesh, roof_mesh, {"removed_body_faces":removed,"removed_roof_outer_faces":roof_removed}
 
 
 def main():
@@ -436,6 +446,7 @@ def main():
     report=[]
     frame_mesh_for_glazing=None
     body_mesh_for_glazing=None
+    roof_mesh_for_glazing=None
     for gid, polygons in groups.items():
         if not polygons: continue
         lookup={}; outv=[]; outuv=[]; outvn=[]; faces=[]; missing=0; missing_normals=0; invalid=0
@@ -514,6 +525,8 @@ def main():
             body_mesh_for_glazing=mesh
         elif gid=="desirefx_me_051":
             frame_mesh_for_glazing=mesh
+        elif gid=="desirefx_me_067":
+            roof_mesh_for_glazing=mesh
         elif tire_parts:
             for suffix,part in tire_parts:
                 part_name=f"{name}_{suffix}"
@@ -528,11 +541,13 @@ def main():
             "missing_uv_corners":missing,"missing_normal_corners":missing_normals,"invalid_vertices":invalid,
             "bounds":np.array([vv.min(axis=0),vv.max(axis=0)]).round(5).tolist()
         })
-    if body_mesh_for_glazing is None or frame_mesh_for_glazing is None:
-        raise RuntimeError("Missing original body shell or side-window frame mesh")
-    side_glass_panes,body_mesh_for_glazing,glazing_report=build_side_glazing_from_body_and_frame(body_mesh_for_glazing,frame_mesh_for_glazing)
+    if body_mesh_for_glazing is None or frame_mesh_for_glazing is None or roof_mesh_for_glazing is None:
+        raise RuntimeError("Missing original body shell, roof outer panel or side-window frame mesh")
+    side_glass_panes,body_mesh_for_glazing,roof_mesh_for_glazing,glazing_report=build_side_glazing_from_body_and_frame(body_mesh_for_glazing,frame_mesh_for_glazing,roof_mesh_for_glazing)
     scene.add_geometry(body_mesh_for_glazing,geom_name="main_body_shell",node_name="main_body_shell")
     preview_scene.add_geometry(body_mesh_for_glazing.copy(),geom_name="main_body_shell",node_name="main_body_shell")
+    scene.add_geometry(roof_mesh_for_glazing,geom_name="roof_outer_panel",node_name="roof_outer_panel")
+    preview_scene.add_geometry(roof_mesh_for_glazing.copy(),geom_name="roof_outer_panel",node_name="roof_outer_panel")
     scene.add_geometry(frame_mesh_for_glazing,geom_name="side_window_frame",node_name="side_window_frame")
     preview_scene.add_geometry(frame_mesh_for_glazing.copy(),geom_name="side_window_frame",node_name="side_window_frame")
     generated_side_glazing=[]
