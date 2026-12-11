@@ -312,7 +312,7 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
             top_z=fit_curve(top,2,21,x_common)
             bot_y=fit_curve(bottom,1,25,x_common)
             bot_z=fit_curve(bottom,2,21,x_common)
-            valid=top_y>bot_y+0.008
+            valid=top_y>bot_y+0.12
             ids=np.flatnonzero(valid)
             if len(ids)<40:
                 raise RuntimeError(f"Upper/lower curves do not enclose enough area for {label} window on side {side}")
