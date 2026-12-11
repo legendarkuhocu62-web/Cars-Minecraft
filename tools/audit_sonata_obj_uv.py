@@ -33,7 +33,7 @@ with zipfile.ZipFile(src) as z:
                 if len(bits)>1 and bits[1]:
                     ti=int(bits[1]); ti=ti-1 if ti>0 else len(uvs)+ti
                     if 0<=ti<len(uvs): r["uv_corners"]+=1; r["uv_ids"].add(ti)
-V=np.asarray(verts,dtype=np.float64); T=np.asarray(uvs,dtype=np.float64)
+V=verts; T=uvs
 rows=[]
 for name,r in objects.items():
     ids=np.fromiter(r["vertices"],dtype=np.int64)
