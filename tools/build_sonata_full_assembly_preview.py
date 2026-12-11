@@ -67,7 +67,7 @@ def load_source_textures(z, names):
     tire_decal=None
     if tire is not None:
         gray=ImageOps.grayscale(tire)
-        alpha=gray.point(lambda p: max(0,min(255,(165-p)*3)))
+        alpha=gray.point(lambda p: max(0,min(255,(105-p)*4)))
         tire_decal=Image.new("RGBA",tire.size,(190,195,200,0))
         tire_decal.putalpha(alpha)
     return {
@@ -108,7 +108,7 @@ def save_uv_fit_preview(image, uv, faces, path, normals=None, sidewall_only=Fals
 
 def material(kind, textures):
     colors = {
-        "body": ([215, 225, 235, 255], .72, .28),
+        "body": ([225, 232, 240, 255], .22, .34),
         "cabin": ([34, 38, 42, 255], .04, .86),
         "rim": ([180, 190, 200, 255], .82, .27),
         "tire": ([24, 26, 28, 255], 0.0, .98),
@@ -142,9 +142,9 @@ def material(kind, textures):
     if kind == "rim":
         return trimesh.visual.material.PBRMaterial(
             name="Clean silver alloy wheel finish (no unverified radial maps)",
-            baseColorFactor=[180, 190, 200, 255],
-            metallicFactor=0.82,
-            roughnessFactor=0.27,
+            baseColorFactor=[190, 198, 205, 255],
+            metallicFactor=0.48,
+            roughnessFactor=0.32,
         )
     if kind == "glass":
         return trimesh.visual.material.PBRMaterial(
@@ -416,7 +416,7 @@ def main():
                         "diffuse.jpg":"unverified radial brushed-metal pattern; excluded to prevent spoke-like artifacts",
                         "normal.jpg":"unverified radial normal map; excluded to prevent false surface relief",
                         "specular.jpg":"unverified radial reflection map; excluded",
-                        "Toyo_Proxes_CT01.jpg":"applied only as masked sidewall lettering; tread and tire body remain clean black rubber"},
+                        },
             "body_paint":"Clean brighter metallic-silver PBR material only; archive contains no verified factory body-paint image."
         },"mobile_lod_profile":"100% source geometry for every OBJ group; no mesh decimation; four side-glass panes reconstructed from exact closed loops of original window-frame group 051; dark opaque glazing and silver PBR body paint; Draco compression in CI",
         "exported_group_count":len(report),"generated_side_glazing":generated_side_glazing,"total_triangles":sum(x["triangles"] for x in report)+sum(x["triangles"] for x in generated_side_glazing),
