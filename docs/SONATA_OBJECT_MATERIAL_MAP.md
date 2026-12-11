@@ -27,6 +27,14 @@ This map is based on the untouched OBJ inside `source/Hyundai Sonata 2024 (1).zi
 - `desirefx_me_062` has no UV coordinates and spans almost the full vehicle width near the roof height. Its exact visual role is not yet confirmed; keep it on a neutral fallback material until isolated inspection.
 - Groups `desirefx_me_058` and `059` are small repeated oval components near the upper/front region; their precise role is not yet confirmed.
 
+## Newly isolated exterior candidates (11 Dec 2026)
+
+- `desirefx_me_058` and `desirefx_me_059` occupy the same small area at the front end of the body bounds and have matching oval/inner-mark geometry. They are plausible layers of the Hyundai front badge, but must be confirmed in a shaded assembled view before calling them a confirmed logo.
+- `desirefx_me_036`, `060`, and `061` are broad components grouped at the same end of the car as the emblem candidates; retained as separate fascia candidates.
+- `desirefx_me_065` is a long, narrow light/trim candidate at the opposite end. Exact lamp assignment is not yet confirmed.
+- The latest preview exports 16 groups with 1,082,280 triangles and complete UVs on all 16. The tire texture is no longer stretched over the entire tire; tires use neutral dark rubber until a correct sidewall-only mapping is established.
+- The rear Hyundai emblem and SONATA lettering have not yet been positively identified as separate source groups.
+
 ## Texture files found in the source ZIP
 
 - `Toyo_Proxes_CT01.jpg`: tire sidewall graphic; candidate for tire material only after UV inspection.
