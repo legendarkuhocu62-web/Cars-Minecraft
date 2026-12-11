@@ -375,7 +375,11 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
             tri2=tri3[:,:,:2]
             tri_min=tri2.min(axis=1); tri_max=tri2.max(axis=1)
             pmin=cut_polygon.min(axis=0); pmax=cut_polygon.max(axis=0)
-            side_mask=np.all(tri3[:,:,2]>1.8,axis=1) if side>0 else np.all(tri3[:,:,2]<-1.8,axis=1)
+            # Match the original side test by triangle centroid. Requiring
+            # every vertex to remain beyond the side threshold skipped slanted
+            # shell triangles that still overlap the aperture.
+            tri_center_z=tri3[:,:,2].mean(axis=1)
+            side_mask=(tri_center_z>1.8) if side>0 else (tri_center_z<-1.8)
             bbox_mask=np.all(tri_max>=pmin,axis=1)&np.all(tri_min<=pmax,axis=1)
             candidates=np.flatnonzero(side_mask&bbox_mask)
             if len(candidates):
