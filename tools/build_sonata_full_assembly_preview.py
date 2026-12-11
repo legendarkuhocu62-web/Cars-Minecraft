@@ -63,8 +63,16 @@ def load_source_textures(z, names):
         if not path:
             return None
         return Image.open(io.BytesIO(z.read(path))).convert("RGB")
+    tire=read_image("Toyo_Proxes_CT01.jpg")
+    tire_decal=None
+    if tire is not None:
+        gray=ImageOps.grayscale(tire)
+        alpha=gray.point(lambda p: max(0,min(255,(165-p)*3)))
+        tire_decal=Image.new("RGBA",tire.size,(190,195,200,0))
+        tire_decal.putalpha(alpha)
     return {
-        "tire_sidewall": read_image("Toyo_Proxes_CT01.jpg"),
+        "tire_sidewall": tire,
+        "tire_sidewall_decal": tire_decal,
         "rim_diffuse": read_image("diffuse.jpg"),
         "rim_bump": read_image("bump.jpg"),
         "rim_normal": read_image("normal.jpg"),
@@ -100,9 +108,9 @@ def save_uv_fit_preview(image, uv, faces, path, normals=None, sidewall_only=Fals
 
 def material(kind, textures):
     colors = {
-        "body": ([205, 214, 222, 255], .18, .38),
+        "body": ([215, 225, 235, 255], .72, .28),
         "cabin": ([34, 38, 42, 255], .04, .86),
-        "rim": ([180, 188, 195, 255], .88, .25),
+        "rim": ([180, 190, 200, 255], .82, .27),
         "tire": ([24, 26, 28, 255], 0.0, .98),
         # Neutral dark cast iron rotor finish: metallic steel, moderately rough.
         "brake_rotor": ([78, 82, 86, 255], .68, .68),
@@ -111,10 +119,19 @@ def material(kind, textures):
         "mirror_housing": ([185, 195, 205, 255], .48, .32),
         "mirror_glass": ([35, 48, 58, 255], .12, .16),
         "window_trim": ([72, 80, 88, 255], 0.0, .82),
-        "glass": ([7, 13, 19, 255], 0.0, .92),
+        "glass": ([28, 52, 68, 170], .12, .18),
         "unclassified": ([92, 101, 110, 255], .18, .62),
     }
     c, m, r = colors[kind]
+    if kind == "tire_sidewall":
+        return trimesh.visual.material.PBRMaterial(
+            name="Toyo sidewall lettering decal (masked; no scratches)",
+            baseColorFactor=[255, 255, 255, 255],
+            baseColorTexture=textures["tire_sidewall_decal"],
+            metallicFactor=0.0,
+            roughnessFactor=0.94,
+            alphaMode="BLEND",
+        )
     if kind == "tire":
         return trimesh.visual.material.PBRMaterial(
             name="Clean matte black automotive rubber",
@@ -157,7 +174,7 @@ def patch_glb_glass_alpha(glb_bytes):
     changed = False
     for mat in document.get("materials", []):
         if mat.get("name") == "Provisional tinted automotive glazing":
-            mat["alphaMode"] = "OPAQUE"
+            mat["alphaMode"] = "BLEND"
             mat["doubleSided"] = True
             changed = True
     if not changed:
@@ -308,6 +325,7 @@ def main():
             mesh.vertex_normals=normals
         else:
             mesh.vertex_normals=mesh.vertex_normals
+        tire_parts=None
         if missing == 0:
             uv_array=np.asarray(outuv,dtype=np.float32)
             if gid=="desirefx_me_029":
@@ -317,6 +335,20 @@ def main():
             if gid=="desirefx_me_003":
                 save_uv_fit_preview(textures.get("rim_diffuse"),uv_array,np.asarray(faces),OUT/"uv-fit-rotor-003.png")
             mesh.visual=trimesh.visual.texture.TextureVisuals(uv=uv_array,material=material(kind, textures))
+            if kind=="tire" and textures.get("tire_sidewall_decal") is not None:
+                face_array=np.asarray(faces,dtype=np.int64)
+                face_uv=uv_array[face_array].mean(axis=1)
+                radius=np.linalg.norm(face_uv-np.array([0.5,0.5]),axis=1)
+                sidewall=(np.abs(mesh.face_normals[:,2])>0.62)&(radius>0.33)&(radius<0.495)
+                if int(sidewall.sum())>100:
+                    tire_parts=[]
+                    for suffix,mask,mat_kind in (("tread",~sidewall,"tire"),("sidewall_branding",sidewall,"tire_sidewall")):
+                        if not np.any(mask): continue
+                        part=trimesh.Trimesh(vertices=vv.copy(),faces=face_array[mask].copy(),process=False)
+                        if missing_normals==0:
+                            part.vertex_normals=np.asarray(outvn,dtype=np.float64).copy()
+                        part.visual=trimesh.visual.texture.TextureVisuals(uv=uv_array.copy(),material=material(mat_kind,textures))
+                        tire_parts.append((suffix,part))
         else:
             # Even a uniform-color part without source UVs must keep a glTF
             # PBR material. ColorVisuals exported these no-UV meshes with
@@ -330,6 +362,10 @@ def main():
             body_mesh_for_glazing=mesh
         elif gid=="desirefx_me_051":
             frame_mesh_for_glazing=mesh
+        elif tire_parts:
+            for suffix,part in tire_parts:
+                part_name=f"{name}_{suffix}"
+                scene.add_geometry(part,geom_name=part_name,node_name=part_name)
         else:
             scene.add_geometry(mesh,geom_name=name,node_name=name)
         # The previous mobile LOD decimated every group except 027.
@@ -338,8 +374,13 @@ def main():
         # triangle for the corrected preview. Draco compression is applied
         # later in CI; never simplify source geometry for a phone-size preview.
         if gid not in ("desirefx_me_027","desirefx_me_051"):
-            preview_mesh = mesh.copy()
-            preview_scene.add_geometry(preview_mesh, geom_name=name, node_name=name)
+            if tire_parts:
+                for suffix,part in tire_parts:
+                    part_name=f"{name}_{suffix}"
+                    preview_scene.add_geometry(part.copy(),geom_name=part_name,node_name=part_name)
+            else:
+                preview_mesh = mesh.copy()
+                preview_scene.add_geometry(preview_mesh, geom_name=name, node_name=name)
         report.append({
             "group":gid,"name":name,"material_class":kind,
             "source_faces":len(polygons),"triangles":len(faces),
@@ -366,7 +407,7 @@ def main():
     result={
         "source_obj":obj,"source_group_count":len(groups),
         "source_texture_policy":{
-            "applied":{},
+            "applied":{"Toyo_Proxes_CT01.jpg":"masked sidewall lettering decal on tire groups 029/033/043/047, restricted to sidewall-facing faces and the source UV annulus"},
             "excluded":{"Scratches.jpg":"user requested no scratches",
                         "ottone_big_s.jpg":"scratch/grunge-like map; excluded",
                         "number.jpg":"foreign Greek plate artwork; not applied",
@@ -375,8 +416,8 @@ def main():
                         "diffuse.jpg":"unverified radial brushed-metal pattern; excluded to prevent spoke-like artifacts",
                         "normal.jpg":"unverified radial normal map; excluded to prevent false surface relief",
                         "specular.jpg":"unverified radial reflection map; excluded",
-                        "Toyo_Proxes_CT01.jpg":"sidewall decal UV placement not verified; not stretched over tire"},
-            "body_paint":"Clean silver PBR material only; archive contains no verified factory body-paint image."
+                        "Toyo_Proxes_CT01.jpg":"applied only as masked sidewall lettering; tread and tire body remain clean black rubber"},
+            "body_paint":"Clean brighter metallic-silver PBR material only; archive contains no verified factory body-paint image."
         },"mobile_lod_profile":"100% source geometry for every OBJ group; no mesh decimation; four side-glass panes reconstructed from exact closed loops of original window-frame group 051; dark opaque glazing and silver PBR body paint; Draco compression in CI",
         "exported_group_count":len(report),"generated_side_glazing":generated_side_glazing,"total_triangles":sum(x["triangles"] for x in report)+sum(x["triangles"] for x in generated_side_glazing),
         "body_length_source_units":float(xmax-xmin),"target_body_length":TARGET_LENGTH,
@@ -393,7 +434,7 @@ def main():
             "Groups 062 and 063 are paired mirror-position meshes; 063 is assigned the housing finish and 062 a provisional reflective mirror-glass finish. Their exact sub-part boundaries remain to be confirmed in the Android viewer.",
             "Groups 027, 067 and 075 are painted exterior/roof panels. Group 051 supplies the exact four side-window frame loops; glass panes are fitted to those loops and overlapping body-shell faces are removed. Groups 053 and 076 retain their original dark glass/edge materials; group 074 remains window divider/trim.",
             "No supplied image textures are applied in this pass because their per-part UV mapping is not verified; radial maps previously caused unwanted wheel/surface patterns.",
-            "Body paint, cabin, glass, lamps and trim use clean PBR material assignments; body paint is a provisional silver material, not an original factory texture.",
+            "Body paint, cabin, glass, lamps and trim use clean PBR material assignments; body paint is a clean provisional metallic silver, not an original factory texture. Tire lettering uses the supplied masked Toyo sidewall map; scratch/grunge and unverified radial maps remain excluded.",
             "The original OBJ MTL does not link the supplied images to semantic vehicle parts. No factory texture-to-part mapping is claimed.",
             "This is a full-assembly inspection GLB, not a Minecraft addon.",
             "The original source ZIP is read-only."
