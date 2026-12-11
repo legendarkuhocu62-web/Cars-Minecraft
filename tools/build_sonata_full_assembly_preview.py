@@ -236,14 +236,24 @@ def build_curved_side_glazing_from_frame(frame_mesh):
         boundary3d=topo.vertices[np.asarray(loop,dtype=np.int64)].copy()
         lo=boundary3d.min(0); hi=boundary3d.max(0); size=hi-lo; center=(lo+hi)/2
         if size[0]<1.0 or size[1]<0.6 or size[2]>0.8 or abs(center[2])<1.8: continue
-        # The frame ribbon boundary is slightly irregular; use its ordered
-        # convex-hull rim as the aperture perimeter, while fitting curvature
-        # from the original 3D boundary samples.
-        hull=ConvexHull(boundary3d[:,[0,1]])
-        boundary3d=boundary3d[hull.vertices]
-        polygon=boundary3d[:,[0,1]]
-        xy_unique, unique_idx=np.unique(np.round(polygon,6),axis=0,return_index=True)
-        z_unique=boundary3d[unique_idx,2]
+        # The source loop is the curved upper edge of the aperture, not
+        # a closed glass outline. Complete it with the lower beltline edge.
+        curve=boundary3d.copy()
+        if curve[0,1]>curve[-1,1]:
+            curve=curve[::-1].copy()
+        p0=curve[0]; p1=curve[-1]
+        bottom_y=min(float(p0[1]),float(p1[1]))
+        base_count=max(16,int(np.ceil(abs(p1[0]-p0[0])/0.04))+1)
+        base_x=np.linspace(p0[0],p1[0],base_count)
+        base_z=np.linspace(p0[2],p1[2],base_count)
+        base_points=np.column_stack([base_x,np.full(base_count,bottom_y),base_z])
+        polygon=np.vstack([curve[:,[0,1]],[p1[0],bottom_y],[p0[0],bottom_y]])
+        fit_xy=np.vstack([curve[:,[0,1]],base_points[:,[0,1]]])
+        fit_z=np.concatenate([curve[:,2],base_points[:,2]])
+        xy_unique, unique_idx=np.unique(np.round(fit_xy,6),axis=0,return_index=True)
+        z_unique=fit_z[unique_idx]
+        lo=np.array([min(curve[:,0].min(),p1[0],p0[0]),bottom_y,min(curve[:,2].min(),base_z.min())])
+        hi=np.array([max(curve[:,0].max(),p1[0],p0[0]),curve[:,1].max(),max(curve[:,2].max(),base_z.max())])
         if len(xy_unique)<20: continue
         try:
             surface=RBFInterpolator(xy_unique,z_unique,kernel="thin_plate_spline",smoothing=1e-6,degree=1)
