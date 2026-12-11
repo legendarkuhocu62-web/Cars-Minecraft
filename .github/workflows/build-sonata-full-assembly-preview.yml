@@ -21,7 +21,7 @@ jobs:
         with:
           name: sonata-full-assembly-preview
           path: |
-            build/sonata-full-assembly/sonata-all-76-groups-preview-lite.glb
+            build/sonata-full-assembly/sonata-all-76-groups-mobile.glb
             build/sonata-full-assembly/sonata-all-groups-report.json
           if-no-files-found: error
           retention-days: 30
