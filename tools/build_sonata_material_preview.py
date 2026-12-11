@@ -24,15 +24,49 @@ PARTS = {
     "desirefx_me_033": ("tire_front_right", "tire"),
     "desirefx_me_043": ("tire_rear_left", "tire"),
     "desirefx_me_047": ("tire_rear_right", "tire"),
+    # Isolated inspection suggests these two coincident oval/H-shaped meshes
+    # are the factory emblem layers; keep as candidates until shaded view confirms.
+    "desirefx_me_058": ("hyundai_emblem_outer_candidate", "emblem"),
+    "desirefx_me_059": ("hyundai_emblem_mark_candidate", "emblem"),
+    # Front/rear fascia and lighting candidates identified from their broad,
+    # vehicle-width geometry. They remain separate so placement can be checked.
+    "desirefx_me_036": ("fascia_candidate_036", "trim"),
+    "desirefx_me_060": ("fascia_candidate_060", "trim"),
+    "desirefx_me_061": ("fascia_candidate_061", "trim"),
+    "desirefx_me_065": ("lamp_trim_candidate_065", "lamp"),
 }
 
 def make_material(kind, tire_texture):
     if kind == "tire":
+        # The supplied Toyo image is sidewall artwork, not a full tread map.
+        # Avoid stretching it over the whole tire; use neutral rubber instead.
         return trimesh.visual.material.PBRMaterial(
-            name="Toyo Proxes CT01 tire texture",
-            baseColorTexture=tire_texture,
+            name="Neutral dark tire rubber (sidewall texture not stretched)",
+            baseColorFactor=[28, 30, 32, 255],
             metallicFactor=0.0,
-            roughnessFactor=0.95,
+            roughnessFactor=0.96,
+        )
+    if kind == "emblem":
+        return trimesh.visual.material.PBRMaterial(
+            name="Provisional chrome Hyundai emblem candidate",
+            baseColorFactor=[205, 211, 216, 255],
+            metallicFactor=0.92,
+            roughnessFactor=0.22,
+        )
+    if kind == "trim":
+        return trimesh.visual.material.PBRMaterial(
+            name="Provisional dark fascia trim",
+            baseColorFactor=[35, 39, 43, 255],
+            metallicFactor=0.18,
+            roughnessFactor=0.62,
+        )
+    if kind == "lamp":
+        return trimesh.visual.material.PBRMaterial(
+            name="Provisional clear lamp lens",
+            baseColorFactor=[205, 220, 228, 255],
+            metallicFactor=0.12,
+            roughnessFactor=0.18,
+            alphaMode="BLEND",
         )
     if kind == "rim":
         return trimesh.visual.material.PBRMaterial(
@@ -134,7 +168,8 @@ def main():
             "source_faces": len(polygons), "export_triangles": len(faces),
             "missing_uv_corners": missing, "uv_preserved": missing == 0,
             "world_bounds_minecraft_units": part_bounds.round(4).tolist(),
-            "texture": tire_name if kind == "tire" else None,
+            "texture": None,
+            "source_texture_reference_only": tire_name if kind == "tire" else None,
         })
 
     glb = scene.export(file_type="glb")
@@ -186,7 +221,9 @@ def main():
             "relative_part_positions_preserved": True
         },
         "limitations": [
-            "Toyo image is assigned to tire UVs but visual fit still requires 3D/game inspection.",
+            "Toyo sidewall artwork is deliberately not stretched over the whole tire; tires use neutral rubber until sidewall UVs are mapped correctly.",
+            "Groups 058 and 059 are provisional Hyundai emblem candidates based on coincident oval/mark-like geometry; confirm in shaded view before final placement.",
+            "Groups 036, 060, 061 and 065 are fascia/lamp candidates kept separate for visual identification.",
             "Body paint, rim finish and cabin finish are provisional material colors.",
             "This is a GLB inspection artifact, not a Bedrock addon.",
             "The original source ZIP is read-only."
