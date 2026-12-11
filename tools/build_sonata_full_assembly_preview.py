@@ -17,7 +17,7 @@ KNOWN = {
     # Transparent glazing candidates identified as thin curved panes.
     "desirefx_me_051": ("side_window_frame", "window_trim"),
     "desirefx_me_053": ("front_windshield_glass_candidate", "glass"),
-    "desirefx_me_074": ("side_door_window_glazing", "glass"),
+    "desirefx_me_074": ("window_divider_and_frame", "window_trim"),
     "desirefx_me_076": ("rear_quarter_window_glazing", "glass"),
     # Four repeated brake-area hardware sets around the wheel centers.
     # Kept as separate candidate parts; no UVs on most of these groups.
@@ -452,7 +452,7 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh, sou
             cut_center=polygon.mean(axis=0)
             cut_polygon=cut_center+(polygon-cut_center)*1.035
             mark_aperture_intersections(body_mesh,remove,side,cut_polygon)
-            mark_aperture_intersections(roof_mesh,remove_roof,side,cut_polygon)
+            # Preserve the roof and A-pillar source surfaces; only the body-side opening is cut here.
     removed_roof_side=int(remove_roof.sum())
     if removed_roof_side:
         roof_mesh.update_faces(~remove_roof)
