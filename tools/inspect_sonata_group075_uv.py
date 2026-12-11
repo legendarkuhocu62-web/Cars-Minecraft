@@ -43,7 +43,8 @@ with zipfile.ZipFile(SRC) as z:
                 corners.append((vi,ti,material))
             if len(corners)>=3: faces.append(corners)
 texture_exts=(".png",".jpg",".jpeg",".tga",".bmp")
-texture_data={n:z.read(n) for n in names if n.lower().endswith(texture_exts)}
+with zipfile.ZipFile(SRC) as texture_zip:
+    texture_data={n:texture_zip.read(n) for n in names if n.lower().endswith(texture_exts)}
 V=np.asarray(verts,dtype=np.float32); UV=np.asarray(uvs,dtype=np.float32)
 # Rebuild geometry-connected components and retain each face's UV corners.
 parent={}
@@ -114,6 +115,6 @@ for i,(name,im,orig) in enumerate(imgs):
     d.text((x+8,y+215),f"{orig[0]} × {orig[1]}",fill="#cbd5e1")
 sheet.save(OUT/"source-texture-candidates.jpg",quality=90)
 mtl="\n".join(mtl_text)
-summary={"obj":objname,"target_group":TARGET,"components_found":len(components),"uv_coordinate_count":len(UV),"components":report,"texture_files":[{"name":n,"size":list(Image.open(io.BytesIO(z.read(n))).size)} for n in names if n.lower().endswith((".png",".jpg",".jpeg"))],"mtl_has_map_directives":any(line.strip().lower().startswith(("map_kd ","map_bump ","bump ","map_ks ")) for line in mtl.splitlines()),"mtl_excerpt":mtl[:5000],"warning":"UV coordinates are preserved and visualized, but texture-to-material assignment is not asserted unless the source MTL explicitly links a texture map."}
+summary={"obj":objname,"target_group":TARGET,"components_found":len(components),"uv_coordinate_count":len(UV),"components":report,"texture_files":[{"name":n,"size":list(Image.open(io.BytesIO(texture_data[n])).size)} for n in names if n.lower().endswith((".png",".jpg",".jpeg"))],"mtl_has_map_directives":any(line.strip().lower().startswith(("map_kd ","map_bump ","bump ","map_ks ")) for line in mtl.splitlines()),"mtl_excerpt":mtl[:5000],"warning":"UV coordinates are preserved and visualized, but texture-to-material assignment is not asserted unless the source MTL explicitly links a texture map."}
 (OUT/"group075-uv-report.json").write_text(json.dumps(summary,indent=2),encoding="utf-8")
 print(json.dumps(summary,indent=2))
