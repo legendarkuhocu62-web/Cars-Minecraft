@@ -12,17 +12,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Assimp
+      - name: Install Assimp and Pillow
         run: |
           sudo apt-get update
           sudo apt-get install -y assimp-utils
-      - name: Inspect FBX material assignments
+          python3 -m pip install --upgrade pillow --break-system-packages
+      - name: Inspect FBX textures and UV coordinates
         run: python3 tools/inspect_sonata_fbx_materials.py
       - uses: actions/upload-artifact@v4
         with:
-          name: sonata-fbx-material-inspection
+          name: sonata-texture-uv-inspection
           path: |
             build/sonata-fbx-material-report.txt
-            build/sonata-fbx-material-summary.json
+            build/sonata-texture-uv-summary.json
+            build/sonata-texture-contact-sheet.jpg
+            build/*.jpg
           if-no-files-found: error
           retention-days: 30
