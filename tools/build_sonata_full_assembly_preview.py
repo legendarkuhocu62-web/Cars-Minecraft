@@ -307,9 +307,14 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
                 vertices.extend(np.column_stack([xs,y,z]).tolist())
             vertices=np.asarray(vertices,dtype=np.float64)
             faces=[]
-            for i in range(len(xs)-1):
-                for j in range(rows-1):
-                    a=i*rows+j; b=(i+1)*rows+j; c=(i+1)*rows+j+1; d=i*rows+j+1
+            # Vertices are appended one complete horizontal row per t value:
+            # index = row * x_count + column.
+            for j in range(rows-1):
+                for i in range(len(xs)-1):
+                    a=j*len(xs)+i
+                    b=a+1
+                    d=(j+1)*len(xs)+i
+                    c=d+1
                     faces.append([a,d,c]); faces.append([a,c,b])
             faces=np.asarray(faces,dtype=np.int64)
             vertices[:,2]+=side*0.40
