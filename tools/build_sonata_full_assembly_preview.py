@@ -16,7 +16,7 @@ KNOWN = {
     "desirefx_me_075": ("roof_panel", "body"),
     # Transparent glazing candidates identified as thin curved panes.
     "desirefx_me_051": ("side_window_frame", "window_trim"),
-    "desirefx_me_053": ("front_wiper_trim_candidate", "window_trim"),
+    "desirefx_me_053": ("front_windshield_glass_candidate", "glass"),
     "desirefx_me_074": ("window_divider_and_frame", "window_trim"),
     "desirefx_me_076": ("rear_windshield_glazing", "glass"),
     # Four repeated brake-area hardware sets around the wheel centers.
@@ -202,17 +202,6 @@ def build_side_glazing_from_frame(body_mesh, frame_mesh):
     for pane in panes: pane["removed_body_faces"]=removed
     return panes
 
-def extract_front_windshield_from_body(body_mesh):
-    tri=body_mesh.vertices[body_mesh.faces]
-    centers=tri.mean(axis=1); normals=body_mesh.face_normals
-    front=(centers[:,0]>-6.5)&(centers[:,0]<-3.0)&(centers[:,1]>3.0)&(normals[:,0]<-0.20)&(normals[:,1]>0.20)
-    rear=(centers[:,0]>3.2)&(centers[:,0]<6.2)&(centers[:,1]>3.0)&(normals[:,0]>0.20)&(normals[:,1]>0.20)
-    glass=trimesh.Trimesh(vertices=body_mesh.vertices.copy(),faces=body_mesh.faces[front].copy(),process=False)
-    glass.visual=trimesh.visual.texture.TextureVisuals(uv=np.zeros((len(glass.vertices),2),dtype=np.float32),material=material("glass",{}))
-    removed_rear=int(rear.sum())
-    body_mesh.update_faces(~(front|rear)); body_mesh.remove_unreferenced_vertices()
-    return glass,int(front.sum()),removed_rear
-
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(SRC) as z:
@@ -325,18 +314,6 @@ def main():
     if body_mesh_for_glazing is None or frame_mesh_for_glazing is None:
         raise RuntimeError("Missing original body shell or side-window frame mesh")
     side_glass_masks=build_side_glazing_from_frame(body_mesh_for_glazing,frame_mesh_for_glazing)
-    front_windshield_mesh,front_windshield_faces,removed_rear_windshield_faces=extract_front_windshield_from_body(body_mesh_for_glazing)
-    scene.add_geometry(front_windshield_mesh,geom_name="front_windshield_from_body",node_name="front_windshield_from_body")
-    preview_scene.add_geometry(front_windshield_mesh.copy(),geom_name="front_windshield_from_body",node_name="front_windshield_from_body")
-    rear_pane=scene.geometry.get("rear_windshield_glazing")
-    if rear_pane is not None:
-        center=rear_pane.vertices.mean(axis=0)
-        _,_,vh=np.linalg.svd(rear_pane.vertices-center,full_matrices=False)
-        normal=vh[2]
-        if np.dot(normal,center-np.array([0.0,2.0,0.0]))<0: normal=-normal
-        rear_pane.vertices += normal*0.025
-        preview_rear=preview_scene.geometry.get("rear_windshield_glazing")
-        if preview_rear is not None: preview_rear.vertices += normal*0.025
     scene.add_geometry(body_mesh_for_glazing,geom_name="main_body_shell",node_name="main_body_shell")
     preview_scene.add_geometry(body_mesh_for_glazing.copy(),geom_name="main_body_shell",node_name="main_body_shell")
     scene.add_geometry(frame_mesh_for_glazing,geom_name="side_window_frame",node_name="side_window_frame")
@@ -366,7 +343,7 @@ def main():
                         "Toyo_Proxes_CT01.jpg":"sidewall decal UV placement not verified; not stretched over tire"},
             "body_paint":"Clean silver PBR material only; archive contains no verified factory body-paint image."
         },"mobile_lod_profile":"100% source geometry for every OBJ group; no mesh decimation; four side-glass panes reconstructed from exact closed loops of original window-frame group 051; dark opaque glazing and silver PBR body paint; Draco compression in CI",
-        "exported_group_count":len(report),"generated_side_glazing":generated_side_glazing,"generated_front_windshield_faces":front_windshield_faces,"removed_rear_windshield_body_faces":removed_rear_windshield_faces,"total_triangles":sum(x["triangles"] for x in report)+sum(x["triangles"] for x in generated_side_glazing)+front_windshield_faces,
+        "exported_group_count":len(report),"generated_side_glazing":generated_side_glazing,"total_triangles":sum(x["triangles"] for x in report)+sum(x["triangles"] for x in generated_side_glazing),
         "body_length_source_units":float(xmax-xmin),"target_body_length":TARGET_LENGTH,
         "scale":scale,"origin_source_units":origin.tolist(),
         "uv_complete_groups":sum(x["missing_uv_corners"]==0 for x in report),
