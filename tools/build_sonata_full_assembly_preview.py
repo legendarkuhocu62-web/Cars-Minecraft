@@ -124,9 +124,11 @@ def main():
             preview_mesh = mesh.simplify_quadric_decimation(
                 face_count=max(500, int(len(faces) * ratio))
             )
-        preview_mesh.visual = trimesh.visual.ColorVisuals(
-            mesh=preview_mesh,
-            face_colors=np.tile(np.asarray(material(kind).baseColorFactor, dtype=np.uint8), (len(preview_mesh.faces), 1))
+        # Avoid per-face COLOR_0 attributes: some viewers interpret their
+        # alpha inconsistently and surfaces can flash arbitrary colors.
+        # Give every mesh an explicit opaque glTF PBR material instead.
+        preview_mesh.visual = trimesh.visual.texture.TextureVisuals(
+            material=material(kind)
         )
         preview_scene.add_geometry(preview_mesh, geom_name=name, node_name=name)
         report.append({
@@ -140,7 +142,7 @@ def main():
     preview_glb=preview_scene.export(file_type="glb")
     (OUT/"sonata-all-76-groups-mobile-raw.glb").write_bytes(preview_glb)
     result={
-        "source_obj":obj,"source_group_count":len(groups),"mobile_lod_profile":"body 100% source geometry, other parts 20%; source OBJ normals preserved; Draco compression in CI",
+        "source_obj":obj,"source_group_count":len(groups),"mobile_lod_profile":"body 100% source geometry, other parts 20%; source OBJ normals preserved; opaque PBR materials without vertex colors; Draco compression in CI",
         "exported_group_count":len(report),"total_triangles":sum(x["triangles"] for x in report),
         "body_length_source_units":float(xmax-xmin),"target_body_length":TARGET_LENGTH,
         "scale":scale,"origin_source_units":origin.tolist(),
@@ -149,10 +151,10 @@ def main():
         "mobile_lod_triangles":sum(len(g.faces) for g in preview_scene.geometry.values()),
         "mobile_lod_bytes_uncompressed":len(preview_glb),
         "mobile_lod_target_max_bytes":25*1024*1024,
-        "mobile_lod_policy":{"main_body_shell_ratio":1.0,"other_groups_ratio":0.20,"method":"preserve body shell; preserve source vertex normals; per-object quadric decimation on secondary parts; Draco compression","source_master_modified":False},
+        "mobile_lod_policy":{"main_body_shell_ratio":1.0,"other_groups_ratio":0.20,"method":"preserve body shell; preserve source vertex normals; opaque PBR materials; per-object quadric decimation on secondary parts; Draco compression","source_master_modified":False},
         "limitations":[
             "All OBJ groups are included, but object names are not reliable semantic labels.",
-            "Unclassified objects use a neutral provisional material; no logo, fascia, lamp, or panel identity is asserted.",
+            "Preview uses opaque provisional PBR materials; original OBJ MTL has no linked texture maps, so final factory paint and glass materials still require texture recovery and part identification.",
             "This is a full-assembly inspection GLB, not a Minecraft addon.",
             "The original source ZIP is read-only."
         ]
