@@ -141,32 +141,21 @@ def patch_glb_glass_alpha(glb_bytes):
     return struct.pack("<4sII", magic, version, new_total) + struct.pack("<I4s", len(encoded), b"JSON") + encoded + rest
 
 
-def build_side_glazing_masks(vertices, polygons, origin, scale):
-    """Build four panes from exact closed window-frame loops in source group 051."""
+def points_inside_polygon(points, polygon):
+    x=points[:,0]; y=points[:,1]; inside=np.zeros(len(points),dtype=bool)
+    for i in range(len(polygon)):
+        x1,y1=polygon[i]; x2,y2=polygon[(i+1)%len(polygon)]
+        inside ^= ((y1>y)!=(y2>y)) & (x < (x2-x1)*(y-y1)/(y2-y1+1e-20)+x1)
+    return inside
+
+def build_side_glazing_from_frame(body_mesh, frame_mesh):
     from collections import defaultdict
     from scipy.spatial import Delaunay
-    edge_counts=defaultdict(int)
-    # OBJ splits coincident points by UV/normal index. Merge by position first,
-    # matching the connected topology seen after GLB mesh import.
-    pos_to_id={}; merged_vertices=[]; merged_faces=[]
-    for poly in polygons:
-        ids=[]
-        for token in poly:
-            vi=int(token.split("/")[0]); vi=vi-1 if vi>0 else len(vertices)+vi
-            if not (0<=vi<len(vertices)): continue
-            key=tuple(np.round(vertices[vi],5))
-            if key not in pos_to_id:
-                pos_to_id[key]=len(merged_vertices); merged_vertices.append(vertices[vi])
-            ids.append(pos_to_id[key])
-        for j in range(1,len(ids)-1):
-            tri=(ids[0],ids[j],ids[j+1]); merged_faces.append(tri)
-            for a,b in ((tri[0],tri[1]),(tri[1],tri[2]),(tri[2],tri[0])):
-                edge_counts[tuple(sorted((a,b)))]+=1
-    merged_vertices=np.asarray(merged_vertices,dtype=np.float64)
-    adj=defaultdict(set)
-    for (a,b),count in edge_counts.items():
-        if count==1: adj[a].add(b); adj[b].add(a)
-    seen=set(); masks=[]
+    topo=frame_mesh.copy(); topo.merge_vertices(digits_vertex=5)
+    edges=np.sort(topo.edges,axis=1); unique,counts=np.unique(edges,axis=0,return_counts=True)
+    boundary=unique[counts==1]; adj=defaultdict(set)
+    for a,b in boundary: adj[int(a)].add(int(b)); adj[int(b)].add(int(a))
+    seen=set(); panes=[]
     for start in adj:
         if start in seen: continue
         stack=[start]; comp=set()
@@ -179,41 +168,32 @@ def build_side_glazing_masks(vertices, polygons, origin, scale):
         for _ in range(len(comp)+2):
             nxt=sorted(v for v in adj[cur] if v!=prev)
             if not nxt: break
-            candidate=nxt[0] if nxt[0]!=first or len(nxt)==1 else nxt[-1]
-            if candidate==first: break
-            loop.append(candidate); prev,cur=cur,candidate
+            nxt=nxt[0] if nxt[0]!=first or len(nxt)==1 else nxt[-1]
+            if nxt==first: break
+            loop.append(nxt); prev,cur=cur,nxt
         if len(loop)!=len(comp): continue
-        pts=merged_vertices[np.asarray(loop,dtype=np.int64)]
+        pts=topo.vertices[np.asarray(loop,dtype=np.int64)]
         lo=pts.min(0); hi=pts.max(0); size=hi-lo; center=(lo+hi)/2
-        sx,sy,sz=size
-        if sx<1000 or sy<500 or sz>230 or abs(center[2]-1841)<500: continue
+        if size[0]<1.0 or size[1]<0.6 or size[2]>0.8 or abs(center[2])<1.8: continue
         polygon=pts[:,[0,1]]
-        try: tri=Delaunay(polygon)
+        try: delaunay=Delaunay(polygon)
         except Exception: continue
-        faces=[]
-        for face in tri.simplices:
-            if points_inside_polygon(polygon[face].mean(axis=0)[None,:],polygon)[0]:
-                faces.append(face.tolist())
+        faces=[face.tolist() for face in delaunay.simplices if points_inside_polygon(polygon[face].mean(0)[None,:],polygon)[0]]
         if not faces: continue
-        side=1 if center[2]>1841 else -1
-        pane_pts=pts.copy(); pane_pts[:,2]+=side*1.5
-        mesh=trimesh.Trimesh(vertices=(pane_pts-origin)*scale,faces=np.asarray(faces,dtype=np.int64),process=False)
-        mesh.visual=trimesh.visual.texture.TextureVisuals(
-            uv=np.zeros((len(pane_pts),2),dtype=np.float32),material=material("glass",{}))
-        masks.append({"polygon":polygon,"side":side,"mesh":mesh,
-                      "bounds_min":lo.tolist(),"bounds_max":hi.tolist(),
-                      "boundary_vertices":len(loop),"triangles":len(faces)})
-    if len(masks)!=4:
-        raise RuntimeError(f"Expected four side-window boundary loops in group 051, found {len(masks)}")
-    return masks
-
-def points_inside_polygon(points, polygon):
-    x=points[:,0]; y=points[:,1]; inside=np.zeros(len(points),dtype=bool)
-    for i in range(len(polygon)):
-        x1,y1=polygon[i]; x2,y2=polygon[(i+1)%len(polygon)]
-        crosses=((y1>y)!=(y2>y)) & (x < (x2-x1)*(y-y1)/(y2-y1+1e-20)+x1)
-        inside ^= crosses
-    return inside
+        side=1 if center[2]>0 else -1
+        pv=pts.copy(); pv[:,2]+=side*0.004
+        pane=trimesh.Trimesh(vertices=pv,faces=np.asarray(faces),process=False)
+        pane.visual=trimesh.visual.texture.TextureVisuals(uv=np.zeros((len(pv),2),dtype=np.float32),material=material("glass",{}))
+        panes.append({"mesh":pane,"polygon":polygon,"side":side,"bounds_min":lo.tolist(),"bounds_max":hi.tolist(),"boundary_vertices":len(loop),"triangles":len(faces)})
+    if len(panes)!=4: raise RuntimeError(f"Expected four side-window loops in group 051, found {len(panes)}")
+    tri=body_mesh.vertices[body_mesh.faces]; centers=tri.mean(axis=1); normals=body_mesh.face_normals
+    remove=np.zeros(len(body_mesh.faces),dtype=bool)
+    for pane in panes:
+        facing=(normals[:,2]>0.12)&(centers[:,2]>0.5) if pane["side"]>0 else (normals[:,2]<-0.12)&(centers[:,2]<-0.5)
+        remove |= facing & points_inside_polygon(centers[:,[0,1]],pane["polygon"])
+    removed=int(remove.sum()); body_mesh.update_faces(~remove); body_mesh.remove_unreferenced_vertices()
+    for pane in panes: pane["removed_body_faces"]=removed
+    return panes
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
@@ -252,7 +232,8 @@ def main():
     scene=trimesh.Scene()
     preview_scene=trimesh.Scene()
     report=[]
-    side_glass_masks=[]
+    body_mesh_for_glazing=None
+    frame_mesh_for_glazing=None
     for gid, polygons in groups.items():
         if not polygons: continue
         lookup={}; outv=[]; outuv=[]; outvn=[]; faces=[]; missing=0; missing_normals=0; invalid=0
@@ -276,23 +257,6 @@ def main():
             if len(ids)>=3:
                 for j in range(1,len(ids)-1): faces.append([ids[0],ids[j],ids[j+1]])
         if not faces: continue
-        face_array=np.asarray(faces,dtype=np.int64)
-        if gid=="desirefx_me_027":
-            masks=build_side_glazing_masks(V,groups.get("desirefx_me_051",[]),origin,scale)
-            side_glass_masks=masks
-            source_vertices=np.asarray(outv,dtype=np.float64)
-            tri_source=source_vertices[face_array]
-            centroids=tri_source.mean(axis=1)
-            cross=np.cross(tri_source[:,1]-tri_source[:,0],tri_source[:,2]-tri_source[:,0])
-            lengths=np.linalg.norm(cross,axis=1)
-            nz=np.divide(cross[:,2],lengths,out=np.zeros_like(lengths),where=lengths>1e-12)
-            remove=np.zeros(len(face_array),dtype=bool)
-            for mask in masks:
-                side=mask["side"]
-                facing=(nz>0.12)&(centroids[:,2]>1841) if side>0 else (nz< -0.12)&(centroids[:,2]<1841)
-                remove |= facing & points_inside_polygon(centroids[:,[0,1]],mask["polygon"])
-            face_array=face_array[~remove]
-            faces=face_array.tolist()
         vv=(np.asarray(outv)-origin)*scale
         # Vehicle stands on Y=0, preserve every object's offset in the same frame.
         kind=KNOWN.get(gid,("","unclassified"))[1]
@@ -320,26 +284,39 @@ def main():
             # the full PBR baseColorFactor/metallic/roughness material.
             placeholder_uv=np.zeros((len(outv),2),dtype=np.float32)
             mesh.visual=trimesh.visual.texture.TextureVisuals(uv=placeholder_uv,material=material(kind, textures))
-        scene.add_geometry(mesh,geom_name=name,node_name=name)
+        if gid=="desirefx_me_027":
+            body_mesh_for_glazing=mesh
+        elif gid=="desirefx_me_051":
+            frame_mesh_for_glazing=mesh
+        else:
+            scene.add_geometry(mesh,geom_name=name,node_name=name)
         # The previous mobile LOD decimated every group except 027.
         # Roof, bumpers, glass surrounds and other exterior panels are separate
         # OBJ groups, so this damaged their silhouettes. Keep EVERY source
         # triangle for the corrected preview. Draco compression is applied
         # later in CI; never simplify source geometry for a phone-size preview.
-        preview_mesh = mesh.copy()
-        preview_scene.add_geometry(preview_mesh, geom_name=name, node_name=name)
+        if gid not in ("desirefx_me_027","desirefx_me_051"):
+            preview_mesh = mesh.copy()
+            preview_scene.add_geometry(preview_mesh, geom_name=name, node_name=name)
         report.append({
             "group":gid,"name":name,"material_class":kind,
             "source_faces":len(polygons),"triangles":len(faces),
             "missing_uv_corners":missing,"missing_normal_corners":missing_normals,"invalid_vertices":invalid,
             "bounds":np.array([vv.min(axis=0),vv.max(axis=0)]).round(5).tolist()
         })
+    if body_mesh_for_glazing is None or frame_mesh_for_glazing is None:
+        raise RuntimeError("Missing original body shell or side-window frame mesh")
+    side_glass_masks=build_side_glazing_from_frame(body_mesh_for_glazing,frame_mesh_for_glazing)
+    scene.add_geometry(body_mesh_for_glazing,geom_name="main_body_shell",node_name="main_body_shell")
+    preview_scene.add_geometry(body_mesh_for_glazing.copy(),geom_name="main_body_shell",node_name="main_body_shell")
+    scene.add_geometry(frame_mesh_for_glazing,geom_name="side_window_frame",node_name="side_window_frame")
+    preview_scene.add_geometry(frame_mesh_for_glazing.copy(),geom_name="side_window_frame",node_name="side_window_frame")
     generated_side_glazing=[]
     for idx,mask in enumerate(side_glass_masks,1):
         pane_name=f"side_glass_pane_{idx}"
         scene.add_geometry(mask["mesh"],geom_name=pane_name,node_name=pane_name)
         preview_scene.add_geometry(mask["mesh"].copy(),geom_name=pane_name,node_name=pane_name)
-        generated_side_glazing.append({"name":pane_name,"boundary_vertices":mask["boundary_vertices"],"triangles":mask["triangles"],"bounds_min":mask["bounds_min"],"bounds_max":mask["bounds_max"]})
+        generated_side_glazing.append({"name":pane_name,"boundary_vertices":mask["boundary_vertices"],"triangles":mask["triangles"],"bounds_min":mask["bounds_min"],"bounds_max":mask["bounds_max"],"removed_body_faces":mask["removed_body_faces"]})
     glb=patch_glb_glass_alpha(scene.export(file_type="glb"))
     (OUT/"sonata-all-76-groups.glb").write_bytes(glb)
     preview_glb=patch_glb_glass_alpha(preview_scene.export(file_type="glb"))
