@@ -35,7 +35,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(SRC) as z:
         obj = next(n for n in z.namelist() if n.lower().endswith(".obj"))
-        V, UV, groups = [], [], {}
+        V, UV, VN, groups = [], [], [], {}
         active = None
         for raw in z.open(obj):
             line = raw.decode("utf-8", "replace").strip()
@@ -44,12 +44,14 @@ def main():
                 p=line.split(); V.append([float(p[1]),float(p[2]),float(p[3])])
             elif line.startswith("vt "):
                 p=line.split(); UV.append([float(p[1]),float(p[2])])
+            elif line.startswith("vn "):
+                p=line.split(); VN.append([float(p[1]),float(p[2]),float(p[3])])
             elif line.startswith(("o ","g ")):
                 active=line[2:].strip()
                 groups.setdefault(active, [])
             elif line.startswith("f ") and active:
                 groups.setdefault(active, []).append(line.split()[1:])
-    V=np.asarray(V,dtype=np.float64); UV=np.asarray(UV,dtype=np.float64)
+    V=np.asarray(V,dtype=np.float64); UV=np.asarray(UV,dtype=np.float64); VN=np.asarray(VN,dtype=np.float64)
     # Use measured full-body length rather than arbitrary per-part centering.
     # X is the longitudinal axis in the supplied OBJ.
     body_group_faces = groups.get("desirefx_me_027", [])
@@ -67,20 +69,23 @@ def main():
     report=[]
     for gid, polygons in groups.items():
         if not polygons: continue
-        lookup={}; outv=[]; outuv=[]; faces=[]; missing=0; invalid=0
+        lookup={}; outv=[]; outuv=[]; outvn=[]; faces=[]; missing=0; missing_normals=0; invalid=0
         for poly in polygons:
             ids=[]
             for token in poly:
                 b=token.split("/")
                 vi=int(b[0]); vi=vi-1 if vi>0 else len(V)+vi
-                ti=-1
+                ti=-1; ni=-1
                 if len(b)>1 and b[1]:
                     ti=int(b[1]); ti=ti-1 if ti>0 else len(UV)+ti
                 if not (0<=vi<len(V)): invalid+=1; continue
                 if not (0<=ti<len(UV)): missing+=1; ti=-1
-                key=(vi,ti)
+                if len(b)>2 and b[2]:
+                    ni=int(b[2]); ni=ni-1 if ni>0 else len(VN)+ni
+                if not (0<=ni<len(VN)): missing_normals+=1; ni=-1
+                key=(vi,ti,ni)
                 if key not in lookup:
-                    lookup[key]=len(outv); outv.append(V[vi]); outuv.append(UV[ti] if ti>=0 else [0,0])
+                    lookup[key]=len(outv); outv.append(V[vi]); outuv.append(UV[ti] if ti>=0 else [0,0]); outvn.append(VN[ni] if ni>=0 else [0,0,0])
                 ids.append(lookup[key])
             if len(ids)>=3:
                 for j in range(1,len(ids)-1): faces.append([ids[0],ids[j],ids[j+1]])
@@ -90,6 +95,17 @@ def main():
         kind=KNOWN.get(gid,("","unclassified"))[1]
         name=KNOWN.get(gid,(gid,kind))[0]
         mesh=trimesh.Trimesh(vertices=vv,faces=np.asarray(faces),process=False)
+        # Preserve the source OBJ vertex normals. Recomputing them as flat or
+        # averaged normals was making large curved panels (especially roof and glass)
+        # look rippled even when their source geometry was intact.
+        if missing_normals == 0:
+            normals=np.asarray(outvn,dtype=np.float64)
+            lengths=np.linalg.norm(normals,axis=1)
+            valid=lengths>1e-12
+            normals[valid] /= lengths[valid,None]
+            mesh.vertex_normals=normals
+        else:
+            mesh.vertex_normals=mesh.vertex_normals
         if missing == 0:
             mesh.visual=trimesh.visual.texture.TextureVisuals(uv=np.asarray(outuv,dtype=np.float32),material=material(kind))
         else:
@@ -116,7 +132,7 @@ def main():
         report.append({
             "group":gid,"name":name,"material_class":kind,
             "source_faces":len(polygons),"triangles":len(faces),
-            "missing_uv_corners":missing,"invalid_vertices":invalid,
+            "missing_uv_corners":missing,"missing_normal_corners":missing_normals,"invalid_vertices":invalid,
             "bounds":np.array([vv.min(axis=0),vv.max(axis=0)]).round(5).tolist()
         })
     glb=scene.export(file_type="glb")
@@ -124,7 +140,7 @@ def main():
     preview_glb=preview_scene.export(file_type="glb")
     (OUT/"sonata-all-76-groups-mobile-raw.glb").write_bytes(preview_glb)
     result={
-        "source_obj":obj,"source_group_count":len(groups),"mobile_lod_profile":"body 100% source geometry, other parts 20%; Draco compression in CI",
+        "source_obj":obj,"source_group_count":len(groups),"mobile_lod_profile":"body 100% source geometry, other parts 20%; source OBJ normals preserved; Draco compression in CI",
         "exported_group_count":len(report),"total_triangles":sum(x["triangles"] for x in report),
         "body_length_source_units":float(xmax-xmin),"target_body_length":TARGET_LENGTH,
         "scale":scale,"origin_source_units":origin.tolist(),
@@ -133,7 +149,7 @@ def main():
         "mobile_lod_triangles":sum(len(g.faces) for g in preview_scene.geometry.values()),
         "mobile_lod_bytes_uncompressed":len(preview_glb),
         "mobile_lod_target_max_bytes":25*1024*1024,
-        "mobile_lod_policy":{"main_body_shell_ratio":1.0,"other_groups_ratio":0.20,"method":"preserve body shell; per-object quadric decimation on secondary parts; Draco compression","source_master_modified":False},
+        "mobile_lod_policy":{"main_body_shell_ratio":1.0,"other_groups_ratio":0.20,"method":"preserve body shell; preserve source vertex normals; per-object quadric decimation on secondary parts; Draco compression","source_master_modified":False},
         "limitations":[
             "All OBJ groups are included, but object names are not reliable semantic labels.",
             "Unclassified objects use a neutral provisional material; no logo, fascia, lamp, or panel identity is asserted.",
