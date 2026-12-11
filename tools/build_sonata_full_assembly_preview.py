@@ -117,9 +117,9 @@ def material(kind, textures):
         "brake_hardware": ([43, 47, 51, 255], .28, .76),
         "metal_detail": ([155, 162, 168, 255], .82, .34),
         "mirror_housing": ([185, 195, 205, 255], .48, .32),
-        "mirror_glass": ([112, 124, 136, 255], .82, .12),
+        "mirror_glass": ([78, 91, 104, 255], .38, .30),
         "window_trim": ([72, 80, 88, 255], 0.0, .82),
-        "glass": ([48, 73, 91, 140], .12, .18),
+        "glass": ([28, 41, 54, 255], .04, .24),
         "unclassified": ([92, 101, 110, 255], .18, .62),
     }
     if kind == "tire_sidewall":
@@ -148,20 +148,20 @@ def material(kind, textures):
         )
     if kind == "mirror_glass":
         return trimesh.visual.material.PBRMaterial(
-            name="Opaque reflective side mirror surface",
-            baseColorFactor=[112, 124, 136, 255],
-            metallicFactor=0.82,
-            roughnessFactor=0.12,
+            name="Dark neutral opaque mirror reflector",
+            baseColorFactor=[78, 91, 104, 255],
+            metallicFactor=0.38,
+            roughnessFactor=0.30,
             alphaMode="OPAQUE",
             doubleSided=True,
         )
     if kind == "glass":
         return trimesh.visual.material.PBRMaterial(
-            name="Provisional tinted automotive glazing",
-            baseColorFactor=c,
-            metallicFactor=m,
-            roughnessFactor=r,
-            alphaMode="BLEND",
+            name="Dark tinted automotive glazing",
+            baseColorFactor=[28, 41, 54, 255],
+            metallicFactor=0.04,
+            roughnessFactor=0.24,
+            alphaMode="OPAQUE",
             doubleSided=True,
         )
     return trimesh.visual.material.PBRMaterial(
@@ -172,7 +172,7 @@ def material(kind, textures):
     )
 
 def patch_glb_glass_alpha(glb_bytes):
-    """Set BLEND and double-sided flags for the tinted glass in GLB JSON."""
+    """Set stable opaque dark tint and double-sided flags for glazing."""
     magic, version, total_length = struct.unpack_from("<4sII", glb_bytes, 0)
     if magic != b"glTF" or version != 2:
         raise RuntimeError("Unexpected GLB header")
@@ -183,8 +183,9 @@ def patch_glb_glass_alpha(glb_bytes):
     changed = False
     for mat in document.get("materials", []):
         if mat.get("name") == "Provisional tinted automotive glazing":
-            mat["alphaMode"] = "BLEND"
+            mat["alphaMode"] = "OPAQUE"
             mat["doubleSided"] = True
+            mat["pbrMetallicRoughness"]["baseColorFactor"] = [0.11, 0.16, 0.22, 1.0]
             changed = True
     if not changed:
         raise RuntimeError("Glazing material was not found in exported GLB")
@@ -344,7 +345,7 @@ def main():
             if gid=="desirefx_me_003":
                 save_uv_fit_preview(textures.get("rim_diffuse"),uv_array,np.asarray(faces),OUT/"uv-fit-rotor-003.png")
             mesh.visual=trimesh.visual.texture.TextureVisuals(uv=uv_array,material=material(kind, textures))
-            if kind=="tire" and textures.get("tire_sidewall_decal") is not None:
+            if False and kind=="tire" and textures.get("tire_sidewall_decal") is not None:
                 face_array=np.asarray(faces,dtype=np.int64)
                 face_uv=uv_array[face_array].mean(axis=1)
                 radius=np.linalg.norm(face_uv-np.array([0.5,0.5]),axis=1)
@@ -416,7 +417,7 @@ def main():
     result={
         "source_obj":obj,"source_group_count":len(groups),
         "source_texture_policy":{
-            "applied":{"Toyo_Proxes_CT01.jpg":"masked sidewall lettering decal on tire groups 029/033/043/047, restricted to sidewall-facing faces and the source UV annulus"},
+            "applied":{"Toyo_Proxes_CT01.jpg":"not applied; source UV placement created an unwanted white sidewall ring, tires remain clean matte black"},
             "excluded":{"Scratches.jpg":"user requested no scratches",
                         "ottone_big_s.jpg":"scratch/grunge-like map; excluded",
                         "number.jpg":"foreign Greek plate artwork; not applied",
