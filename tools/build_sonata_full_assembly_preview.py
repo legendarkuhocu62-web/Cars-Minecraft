@@ -206,7 +206,7 @@ def points_inside_polygon(points, polygon):
 def build_curved_side_glazing_from_frame(frame_mesh):
     """Build curved glass surfaces from the original 3D window-frame boundary loops."""
     from collections import defaultdict
-    from scipy.spatial import Delaunay
+    from scipy.spatial import Delaunay, ConvexHull
     from scipy.interpolate import RBFInterpolator
     topo=frame_mesh.copy()
     topo.merge_vertices(digits_vertex=5)
