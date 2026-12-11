@@ -146,15 +146,23 @@ def build_side_glazing_masks(vertices, polygons, origin, scale):
     from collections import defaultdict
     from scipy.spatial import Delaunay
     edge_counts=defaultdict(int)
+    # OBJ splits coincident points by UV/normal index. Merge by position first,
+    # matching the connected topology seen after GLB mesh import.
+    pos_to_id={}; merged_vertices=[]; merged_faces=[]
     for poly in polygons:
         ids=[]
         for token in poly:
             vi=int(token.split("/")[0]); vi=vi-1 if vi>0 else len(vertices)+vi
-            if 0<=vi<len(vertices): ids.append(vi)
+            if not (0<=vi<len(vertices)): continue
+            key=tuple(np.round(vertices[vi],5))
+            if key not in pos_to_id:
+                pos_to_id[key]=len(merged_vertices); merged_vertices.append(vertices[vi])
+            ids.append(pos_to_id[key])
         for j in range(1,len(ids)-1):
-            tri=(ids[0],ids[j],ids[j+1])
+            tri=(ids[0],ids[j],ids[j+1]); merged_faces.append(tri)
             for a,b in ((tri[0],tri[1]),(tri[1],tri[2]),(tri[2],tri[0])):
                 edge_counts[tuple(sorted((a,b)))]+=1
+    merged_vertices=np.asarray(merged_vertices,dtype=np.float64)
     adj=defaultdict(set)
     for (a,b),count in edge_counts.items():
         if count==1: adj[a].add(b); adj[b].add(a)
@@ -175,7 +183,7 @@ def build_side_glazing_masks(vertices, polygons, origin, scale):
             if candidate==first: break
             loop.append(candidate); prev,cur=cur,candidate
         if len(loop)!=len(comp): continue
-        pts=vertices[np.asarray(loop,dtype=np.int64)]
+        pts=merged_vertices[np.asarray(loop,dtype=np.int64)]
         lo=pts.min(0); hi=pts.max(0); size=hi-lo; center=(lo+hi)/2
         sx,sy,sz=size
         if sx<1000 or sy<500 or sz>230 or abs(center[2]-1841)<500: continue
