@@ -271,6 +271,9 @@ def main():
             "material_class": "glass",
             "source_faces": 0,
             "triangles": len(pane_faces),
+            "missing_uv_corners": 0,
+            "missing_normal_corners": 0,
+            "invalid_vertices": 0,
             "generated_from": "group 051 window-frame contour",
             "bounds": np.array([pane.vertices.min(axis=0), pane.vertices.max(axis=0)]).round(5).tolist()
         })
