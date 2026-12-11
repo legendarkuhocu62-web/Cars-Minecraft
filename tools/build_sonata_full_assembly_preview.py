@@ -17,7 +17,7 @@ KNOWN = {
     # Transparent glazing candidates identified as thin curved panes.
     "desirefx_me_051": ("side_window_frame", "window_trim"),
     "desirefx_me_053": ("front_windshield_glass_candidate", "glass"),
-    "desirefx_me_074": ("window_divider_and_frame", "window_trim"),
+    "desirefx_me_074": ("side_door_window_glazing", "glass"),
     "desirefx_me_076": ("rear_windshield_glazing", "glass"),
     # Four repeated brake-area hardware sets around the wheel centers.
     # Kept as separate candidate parts; no UVs on most of these groups.
@@ -117,7 +117,7 @@ def material(kind, textures):
         "brake_hardware": ([43, 47, 51, 255], .28, .76),
         "metal_detail": ([155, 162, 168, 255], .82, .34),
         "mirror_housing": ([185, 195, 205, 255], .48, .32),
-        "mirror_glass": ([78, 91, 104, 255], .38, .30),
+        "mirror_glass": ([45, 56, 68, 255], .05, .58),
         "window_trim": ([72, 80, 88, 255], 0.0, .82),
         "glass": ([28, 41, 54, 255], .04, .24),
         "unclassified": ([92, 101, 110, 255], .18, .62),
@@ -148,10 +148,10 @@ def material(kind, textures):
         )
     if kind == "mirror_glass":
         return trimesh.visual.material.PBRMaterial(
-            name="Dark neutral opaque mirror reflector",
-            baseColorFactor=[78, 91, 104, 255],
-            metallicFactor=0.38,
-            roughnessFactor=0.30,
+            name="Matte dark opaque mirror glass",
+            baseColorFactor=[45, 56, 68, 255],
+            metallicFactor=0.05,
+            roughnessFactor=0.58,
             alphaMode="OPAQUE",
             doubleSided=True,
         )
@@ -368,48 +368,21 @@ def main():
             # the full PBR baseColorFactor/metallic/roughness material.
             placeholder_uv=np.zeros((len(outv),2),dtype=np.float32)
             mesh.visual=trimesh.visual.texture.TextureVisuals(uv=placeholder_uv,material=material(kind, textures))
-        if gid=="desirefx_me_027":
-            body_mesh_for_glazing=mesh
-        elif gid=="desirefx_me_051":
-            frame_mesh_for_glazing=mesh
-        elif tire_parts:
+        if tire_parts:
             for suffix,part in tire_parts:
                 part_name=f"{name}_{suffix}"
                 scene.add_geometry(part,geom_name=part_name,node_name=part_name)
+                preview_scene.add_geometry(part.copy(),geom_name=part_name,node_name=part_name)
         else:
             scene.add_geometry(mesh,geom_name=name,node_name=name)
-        # The previous mobile LOD decimated every group except 027.
-        # Roof, bumpers, glass surrounds and other exterior panels are separate
-        # OBJ groups, so this damaged their silhouettes. Keep EVERY source
-        # triangle for the corrected preview. Draco compression is applied
-        # later in CI; never simplify source geometry for a phone-size preview.
-        if gid not in ("desirefx_me_027","desirefx_me_051"):
-            if tire_parts:
-                for suffix,part in tire_parts:
-                    part_name=f"{name}_{suffix}"
-                    preview_scene.add_geometry(part.copy(),geom_name=part_name,node_name=part_name)
-            else:
-                preview_mesh = mesh.copy()
-                preview_scene.add_geometry(preview_mesh, geom_name=name, node_name=name)
+            preview_scene.add_geometry(mesh.copy(),geom_name=name,node_name=name)
         report.append({
             "group":gid,"name":name,"material_class":kind,
             "source_faces":len(polygons),"triangles":len(faces),
             "missing_uv_corners":missing,"missing_normal_corners":missing_normals,"invalid_vertices":invalid,
             "bounds":np.array([vv.min(axis=0),vv.max(axis=0)]).round(5).tolist()
         })
-    if body_mesh_for_glazing is None or frame_mesh_for_glazing is None:
-        raise RuntimeError("Missing original body shell or side-window frame mesh")
-    side_glass_masks=build_side_glazing_from_frame(body_mesh_for_glazing,frame_mesh_for_glazing)
-    scene.add_geometry(body_mesh_for_glazing,geom_name="main_body_shell",node_name="main_body_shell")
-    preview_scene.add_geometry(body_mesh_for_glazing.copy(),geom_name="main_body_shell",node_name="main_body_shell")
-    scene.add_geometry(frame_mesh_for_glazing,geom_name="side_window_frame",node_name="side_window_frame")
-    preview_scene.add_geometry(frame_mesh_for_glazing.copy(),geom_name="side_window_frame",node_name="side_window_frame")
-    generated_side_glazing=[]
-    for idx,mask in enumerate(side_glass_masks,1):
-        pane_name=f"side_glass_pane_{idx}"
-        scene.add_geometry(mask["mesh"],geom_name=pane_name,node_name=pane_name)
-        preview_scene.add_geometry(mask["mesh"].copy(),geom_name=pane_name,node_name=pane_name)
-        generated_side_glazing.append({"name":pane_name,"boundary_vertices":mask["boundary_vertices"],"triangles":mask["triangles"],"bounds_min":mask["bounds_min"],"bounds_max":mask["bounds_max"],"removed_body_faces":mask["removed_body_faces"]})
+    generated_side_glazing=[]  # Use original source glazing groups; do not fabricate window surfaces.
     glb=patch_glb_glass_alpha(scene.export(file_type="glb"))
     (OUT/"sonata-all-76-groups.glb").write_bytes(glb)
     preview_glb=patch_glb_glass_alpha(preview_scene.export(file_type="glb"))
@@ -417,8 +390,8 @@ def main():
     result={
         "source_obj":obj,"source_group_count":len(groups),
         "source_texture_policy":{
-            "applied":{"Toyo_Proxes_CT01.jpg":"not applied; source UV placement created an unwanted white sidewall ring, tires remain clean matte black"},
-            "excluded":{"Scratches.jpg":"user requested no scratches",
+            "applied":{},
+            "excluded":{"Toyo_Proxes_CT01.jpg":"excluded; source UV placement created an unwanted white sidewall ring, tires remain clean matte black", "Scratches.jpg":"user requested no scratches",
                         "ottone_big_s.jpg":"scratch/grunge-like map; excluded",
                         "number.jpg":"foreign Greek plate artwork; not applied",
                         "unnamed.jpg":"foreign UK plate artwork; not applied",
@@ -428,7 +401,7 @@ def main():
                         "specular.jpg":"unverified radial reflection map; excluded",
                         },
             "body_paint":"Clean brighter metallic-silver PBR material only; archive contains no verified factory body-paint image."
-        },"mobile_lod_profile":"100% source geometry for every OBJ group; no mesh decimation; four side-glass panes fitted to original window-frame loops; tinted BLEND glazing; clean silver PBR paint; masked tire-sidewall lettering; Draco compression in CI",
+        },"mobile_lod_profile":"100% source geometry for every OBJ group; no mesh decimation; original side-door and rear-quarter glazing groups 074/076 use dark opaque tint; group 051 remains the frame; matte dark mirror face; clean silver PBR paint; no white tire decal; Draco compression in CI",
         "exported_group_count":len(report),"generated_side_glazing":generated_side_glazing,"total_triangles":sum(x["triangles"] for x in report)+sum(x["triangles"] for x in generated_side_glazing),
         "body_length_source_units":float(xmax-xmin),"target_body_length":TARGET_LENGTH,
         "scale":scale,"origin_source_units":origin.tolist(),
@@ -441,10 +414,10 @@ def main():
         "limitations":[
             "All OBJ groups are included, but object names are not reliable semantic labels.",
             "Four repeated wheel-inner groups 003/009/015/021 receive a darker cast-iron rotor finish. Additional repeated wheel-area groups 004-007, 010-013, 016-019 and 022-025 receive provisional dark brake-hardware / metallic-detail finishes; exact caliper-vs-bracket sub-part identity is not proven by OBJ names.",
-            "Groups 062 and 063 are paired mirror-position meshes; 063 is assigned the housing finish and 062 a provisional reflective mirror-glass finish. Their exact sub-part boundaries remain to be confirmed in the Android viewer.",
-            "Groups 027, 067 and 075 are painted exterior/roof panels. Group 051 supplies the exact four side-window frame loops; glass panes are fitted to those loops and overlapping body-shell faces are removed. Groups 053 and 076 retain their original dark glass/edge materials; group 074 remains window divider/trim.",
+            "Groups 062 and 063 are paired mirror-position meshes. Group 062 is the two original oval mirror-face surfaces; group 063 contains the surrounding mirror shell/rim and stalk. The mirror face uses an opaque matte dark material to avoid the previous bright patchy reflection.",
+            "Groups 027, 067 and 075 are painted exterior/roof panels. Group 051 is the original side-window surround/frame. Group 074 contains the original side-door glazing panels and group 076 contains the rear-quarter glazing panels; both receive the dark glass material. Group 053 is retained as its own original geometry and is not used to fabricate glazing.",
             "No supplied image textures are applied in this pass because their per-part UV mapping is not verified; radial maps previously caused unwanted wheel/surface patterns.",
-            "Body paint, cabin, glass, lamps and trim use clean PBR material assignments; body paint is a clean provisional metallic silver, not an original factory texture. Tire lettering uses the supplied masked Toyo sidewall map; scratch/grunge and unverified radial maps remain excluded.",
+            "Body paint, cabin, glass, lamps and trim use clean PBR material assignments; body paint is a clean provisional metallic silver, not an original factory texture. Tires remain clean matte black with no sidewall decal; scratch/grunge and unverified radial maps remain excluded.",
             "The original OBJ MTL does not link the supplied images to semantic vehicle parts. No factory texture-to-part mapping is claimed.",
             "This is a full-assembly inspection GLB, not a Minecraft addon.",
             "The original source ZIP is read-only."
