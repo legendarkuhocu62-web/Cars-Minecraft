@@ -178,7 +178,7 @@ def build_side_glazing_masks(vertices, polygons, origin, scale):
         pts=vertices[np.asarray(loop,dtype=np.int64)]
         lo=pts.min(0); hi=pts.max(0); size=hi-lo; center=(lo+hi)/2
         sx,sy,sz=size
-        if sx<1.0 or sy<0.6 or sz>0.8 or abs(center[2])<1.8: continue
+        if sx<1000 or sy<500 or sz>230 or abs(center[2]-1841)<500: continue
         polygon=pts[:,[0,1]]
         try: tri=Delaunay(polygon)
         except Exception: continue
@@ -187,7 +187,7 @@ def build_side_glazing_masks(vertices, polygons, origin, scale):
             if points_inside_polygon(polygon[face].mean(axis=0)[None,:],polygon)[0]:
                 faces.append(face.tolist())
         if not faces: continue
-        side=1 if center[2]>0 else -1
+        side=1 if center[2]>1841 else -1
         pane_pts=pts.copy(); pane_pts[:,2]+=side*1.5
         mesh=trimesh.Trimesh(vertices=(pane_pts-origin)*scale,faces=np.asarray(faces,dtype=np.int64),process=False)
         mesh.visual=trimesh.visual.texture.TextureVisuals(
@@ -281,7 +281,7 @@ def main():
             remove=np.zeros(len(face_array),dtype=bool)
             for mask in masks:
                 side=mask["side"]
-                facing=(nz>0.12)&(centroids[:,2]>0.5) if side>0 else (nz< -0.12)&(centroids[:,2]<-0.5)
+                facing=(nz>0.12)&(centroids[:,2]>1841) if side>0 else (nz< -0.12)&(centroids[:,2]<1841)
                 remove |= facing & points_inside_polygon(centroids[:,[0,1]],mask["polygon"])
             face_array=face_array[~remove]
             faces=face_array.tolist()
