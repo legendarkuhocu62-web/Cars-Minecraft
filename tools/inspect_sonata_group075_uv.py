@@ -42,6 +42,8 @@ with zipfile.ZipFile(SRC) as z:
                     ti=int(b[1]); ti=ti-1 if ti>0 else len(uvs)+ti
                 corners.append((vi,ti,material))
             if len(corners)>=3: faces.append(corners)
+texture_exts=(".png",".jpg",".jpeg",".tga",".bmp")
+texture_data={n:z.read(n) for n in names if n.lower().endswith(texture_exts)}
 V=np.asarray(verts,dtype=np.float32); UV=np.asarray(uvs,dtype=np.float32)
 # Rebuild geometry-connected components and retain each face's UV corners.
 parent={}
@@ -98,7 +100,7 @@ imgs=[]
 for n in names:
     if n.lower().endswith((".png",".jpg",".jpeg",".tga",".bmp")):
         try:
-            im=Image.open(io.BytesIO(z.read(n))).convert("RGB")
+            im=Image.open(io.BytesIO(texture_data[n])).convert("RGB")
             orig=im.size; im.thumbnail((300,190))
             imgs.append((n,im.copy(),orig))
         except Exception: pass
