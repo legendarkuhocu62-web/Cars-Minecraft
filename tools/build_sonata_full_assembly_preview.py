@@ -349,8 +349,12 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
                           "minimum_vertical_gap":float(np.min(top_y-bot_y)),
                           "bounds_min":vertices.min(0).tolist(),
                           "bounds_max":vertices.max(0).tolist()})
-            facing=(face_normals[:,2]>0.12)&(face_centers[:,2]>0.5) if side>0 else (face_normals[:,2]<-0.12)&(face_centers[:,2]<-0.5)
-            remove |= facing & points_inside_polygon(face_centers[:,[0,1]],polygon)
+            # Cut every main-shell triangle whose centroid lies inside the
+            # window aperture on this side. Filtering by face-normal angle
+            # left slanted triangles behind the pane, which showed through
+            # as bright jagged strips in the viewer.
+            on_side=(face_centers[:,2]>0.5) if side>0 else (face_centers[:,2]<-0.5)
+            remove |= on_side & points_inside_polygon(face_centers[:,[0,1]],polygon)
     removed=int(remove.sum())
     if removed:
         body_mesh.update_faces(~remove)
@@ -520,7 +524,7 @@ def main():
                         },
             "body_paint":"Clean brighter metallic-silver PBR material only; archive contains no verified factory body-paint image."
         },"mobile_lod_profile":"100% source geometry for every OBJ group except original body faces reassigned to glass; no mesh decimation; front and rear-door glass fitted between actual upper frame and lower door-edge curves; groups 053/076 retain dark glazing; group 074 remains divider/trim; matte dark mirror face; clean silver PBR paint; no white tire decal; Draco compression in CI",
-        "exported_group_count":len(report),"generated_side_glazing":generated_side_glazing,"total_triangles":sum(x["triangles"] for x in report)+sum(x["triangles"] for x in generated_side_glazing),
+        "exported_group_count":len(report),"generated_side_glazing":generated_side_glazing,"glazing_cut_report":glazing_report,"total_triangles":sum(x["triangles"] for x in report)+sum(x["triangles"] for x in generated_side_glazing),
         "body_length_source_units":float(xmax-xmin),"target_body_length":TARGET_LENGTH,
         "scale":scale,"origin_source_units":origin.tolist(),
         "uv_complete_groups":sum(x["missing_uv_corners"]==0 for x in report),
