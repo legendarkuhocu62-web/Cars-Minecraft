@@ -97,8 +97,11 @@ def main():
         scene.add_geometry(mesh,geom_name=name,node_name=name)
         # Separate lightweight inspection copy. Geometry only: decimation is
         # deliberately confined to this preview; the full GLB above stays exact.
+        # Mobile LOD: keep the large exterior shell much denser than small
+        # hidden parts. This is a viewing copy only; the MASTER mesh is untouched.
+        ratio = 0.38 if gid == "desirefx_me_027" else 0.20
         preview_mesh = mesh.simplify_quadric_decimation(
-            face_count=max(250, int(len(faces) * 0.12))
+            face_count=max(500, int(len(faces) * ratio))
         )
         preview_mesh.visual = trimesh.visual.ColorVisuals(
             mesh=preview_mesh,
@@ -114,7 +117,7 @@ def main():
     glb=scene.export(file_type="glb")
     (OUT/"sonata-all-76-groups.glb").write_bytes(glb)
     preview_glb=preview_scene.export(file_type="glb")
-    (OUT/"sonata-all-76-groups-preview-lite.glb").write_bytes(preview_glb)
+    (OUT/"sonata-all-76-groups-mobile.glb").write_bytes(preview_glb)
     result={
         "source_obj":obj,"source_group_count":len(groups),
         "exported_group_count":len(report),"total_triangles":sum(x["triangles"] for x in report),
@@ -122,8 +125,9 @@ def main():
         "scale":scale,"origin_source_units":origin.tolist(),
         "uv_complete_groups":sum(x["missing_uv_corners"]==0 for x in report),
         "groups":report,
-        "lightweight_preview_triangles":sum(len(g.faces) for g in preview_scene.geometry.values()),
-        "lightweight_preview_bytes":len(preview_glb),
+        "mobile_lod_triangles":sum(len(g.faces) for g in preview_scene.geometry.values()),
+        "mobile_lod_bytes":len(preview_glb),
+        "mobile_lod_policy":{"main_body_shell_ratio":0.38,"other_groups_ratio":0.20,"method":"per-object quadric decimation","source_master_modified":False},
         "limitations":[
             "All OBJ groups are included, but object names are not reliable semantic labels.",
             "Unclassified objects use a neutral provisional material; no logo, fascia, lamp, or panel identity is asserted.",
