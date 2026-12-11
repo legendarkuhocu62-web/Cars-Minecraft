@@ -140,7 +140,14 @@ def main():
         if missing == 0:
             mesh.visual=trimesh.visual.texture.TextureVisuals(uv=np.asarray(outuv,dtype=np.float32),material=material(kind))
         else:
-            mesh.visual=trimesh.visual.ColorVisuals(mesh=mesh,face_colors=material(kind).baseColorFactor)
+            # Even a uniform-color part without source UVs must keep a glTF
+            # PBR material. ColorVisuals exported these no-UV meshes with
+            # zero/transparent colors in the GLB, causing the black/odd
+            # material glitches on the mirror and brake hardware. Supply
+            # harmless placeholder UVs (no texture is sampled) and preserve
+            # the full PBR baseColorFactor/metallic/roughness material.
+            placeholder_uv=np.zeros((len(outv),2),dtype=np.float32)
+            mesh.visual=trimesh.visual.texture.TextureVisuals(uv=placeholder_uv,material=material(kind))
         scene.add_geometry(mesh,geom_name=name,node_name=name)
         # The previous mobile LOD decimated every group except 027.
         # Roof, bumpers, glass surrounds and other exterior panels are separate
