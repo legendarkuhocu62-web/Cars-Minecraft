@@ -527,7 +527,7 @@ def main():
         "source_obj":obj,"source_group_count":len(groups),
         "source_texture_policy":{
             "applied":{},
-            "excluded":{"Toyo_Proxes_CT01.jpg":"excluded; source UV placement created an unwanted white sidewall ring, tires remain clean matte black", "Scratches.jpg":"user requested no scratches",
+            "excluded":{"Toyo_Proxes_CT01.jpg":"excluded; UV placement created an unwanted white sidewall ring; separate annular tire meshes are assigned matte-black rubber", "Scratches.jpg":"user requested no scratches",
                         "ottone_big_s.jpg":"scratch/grunge-like map; excluded",
                         "number.jpg":"foreign Greek plate artwork; not applied",
                         "unnamed.jpg":"foreign UK plate artwork; not applied",
