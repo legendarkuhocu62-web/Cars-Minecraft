@@ -1,5 +1,5 @@
 name: Build full Sonata assembly preview
-# Rebuild trigger: make the automotive tint opaque and tune the metallic silver body finish.
+# Rebuild trigger: reduce metallic reflections and darken glass for Android viewer.
 on:
   workflow_dispatch:
   push:
