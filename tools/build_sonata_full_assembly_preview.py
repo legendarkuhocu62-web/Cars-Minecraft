@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Export every OBJ group from the original Sonata archive in one shared coordinate frame."""
-import json, zipfile
+import json, zipfile, struct
 from pathlib import Path
 import numpy as np
 import trimesh
@@ -82,6 +82,28 @@ def material(kind):
         roughnessFactor=r,
     )
 
+def patch_glb_glass_alpha(glb_bytes):
+    """Set BLEND and double-sided flags for the tinted glass in GLB JSON."""
+    magic, version, total_length = struct.unpack_from("<4sII", glb_bytes, 0)
+    if magic != b"glTF" or version != 2:
+        raise RuntimeError("Unexpected GLB header")
+    json_length, json_type = struct.unpack_from("<I4s", glb_bytes, 12)
+    if json_type != b"JSON":
+        raise RuntimeError("GLB JSON chunk missing")
+    document = json.loads(glb_bytes[20:20 + json_length].decode("utf-8"))
+    changed = False
+    for mat in document.get("materials", []):
+        if mat.get("name") == "Provisional tinted automotive glazing":
+            mat["alphaMode"] = "BLEND"
+            mat["doubleSided"] = True
+            changed = True
+    if not changed:
+        raise RuntimeError("Glazing material was not found in exported GLB")
+    encoded = json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    encoded += b" " * ((4 - len(encoded) % 4) % 4)
+    rest = glb_bytes[20 + json_length:]
+    new_total = 12 + 8 + len(encoded) + len(rest)
+    return struct.pack("<4sII", magic, version, new_total) + struct.pack("<I4s", len(encoded), b"JSON") + encoded + rest
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(SRC) as z:
@@ -182,9 +204,9 @@ def main():
             "missing_uv_corners":missing,"missing_normal_corners":missing_normals,"invalid_vertices":invalid,
             "bounds":np.array([vv.min(axis=0),vv.max(axis=0)]).round(5).tolist()
         })
-    glb=scene.export(file_type="glb")
+    glb=patch_glb_glass_alpha(scene.export(file_type="glb"))
     (OUT/"sonata-all-76-groups.glb").write_bytes(glb)
-    preview_glb=preview_scene.export(file_type="glb")
+    preview_glb=patch_glb_glass_alpha(preview_scene.export(file_type="glb"))
     (OUT/"sonata-all-76-groups-mobile-raw.glb").write_bytes(preview_glb)
     result={
         "source_obj":obj,"source_group_count":len(groups),"mobile_lod_profile":"100% source geometry for every OBJ group; no mesh decimation; source OBJ normals preserved; opaque provisional PBR materials; Draco compression in CI",
