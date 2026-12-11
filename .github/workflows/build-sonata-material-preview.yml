@@ -1,0 +1,27 @@
+name: Build Sonata material and tire texture preview
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "tools/build_sonata_material_preview.py"
+      - ".github/workflows/build-sonata-material-preview.yml"
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install geometry and image tools
+        run: python -m pip install --upgrade pip numpy trimesh pillow matplotlib
+      - name: Build material preview
+        run: python tools/build_sonata_material_preview.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonata-material-preview
+          path: |
+            build/sonata-material-preview/sonata-material-preview.glb
+            build/sonata-material-preview/tire-texture-uv-audit.png
+            build/sonata-material-preview/sonata-material-preview-report.json
+          if-no-files-found: error
+          retention-days: 30
