@@ -1,0 +1,151 @@
+{
+  "source": "Hyundai Sonata 2024/Hyundai Sonata.obj",
+  "audit_date": "2026-12-11",
+  "object_count": 76,
+  "vertices": 1829393,
+  "uv_coordinates": 320410,
+  "faces": 1786580,
+  "face_corners": 7143568,
+  "uv_indexed_corners": 6116752,
+  "uv_index_presence": 0.85626,
+  "important_note": "UV index presence is not the same as a usable UV layout. Objects with exactly one unique UV index have a degenerate single-point mapping and cannot use a normal image texture without rebuilding UVs.",
+  "classification_counts": {
+    "multi_point_uv": 17,
+    "degenerate_single_point_uv": 46,
+    "no_uv": 13
+  },
+  "objects_with_multi_point_uv": [
+    {
+      "object": "desirefx_me_003",
+      "unique_uv_indices": 48673
+    },
+    {
+      "object": "desirefx_me_005",
+      "unique_uv_indices": 17092
+    },
+    {
+      "object": "desirefx_me_009",
+      "unique_uv_indices": 48673
+    },
+    {
+      "object": "desirefx_me_011",
+      "unique_uv_indices": 17092
+    },
+    {
+      "object": "desirefx_me_015",
+      "unique_uv_indices": 48673
+    },
+    {
+      "object": "desirefx_me_017",
+      "unique_uv_indices": 17092
+    },
+    {
+      "object": "desirefx_me_021",
+      "unique_uv_indices": 48673
+    },
+    {
+      "object": "desirefx_me_023",
+      "unique_uv_indices": 17092
+    },
+    {
+      "object": "desirefx_me_029",
+      "unique_uv_indices": 12951
+    },
+    {
+      "object": "desirefx_me_033",
+      "unique_uv_indices": 12951
+    },
+    {
+      "object": "desirefx_me_039",
+      "unique_uv_indices": 1446
+    },
+    {
+      "object": "desirefx_me_040",
+      "unique_uv_indices": 1281
+    },
+    {
+      "object": "desirefx_me_043",
+      "unique_uv_indices": 12951
+    },
+    {
+      "object": "desirefx_me_047",
+      "unique_uv_indices": 12951
+    },
+    {
+      "object": "desirefx_me_054",
+      "unique_uv_indices": 210
+    },
+    {
+      "object": "desirefx_me_078",
+      "unique_uv_indices": 1281
+    },
+    {
+      "object": "desirefx_me_079",
+      "unique_uv_indices": 1282
+    }
+  ],
+  "objects_with_degenerate_single_point_uv": [
+    "desirefx_me_026",
+    "desirefx_me_027",
+    "desirefx_me_028",
+    "desirefx_me_030",
+    "desirefx_me_031",
+    "desirefx_me_032",
+    "desirefx_me_034",
+    "desirefx_me_035",
+    "desirefx_me_036",
+    "desirefx_me_037",
+    "desirefx_me_038",
+    "desirefx_me_041",
+    "desirefx_me_042",
+    "desirefx_me_044",
+    "desirefx_me_045",
+    "desirefx_me_046",
+    "desirefx_me_048",
+    "desirefx_me_049",
+    "desirefx_me_050",
+    "desirefx_me_051",
+    "desirefx_me_052",
+    "desirefx_me_053",
+    "desirefx_me_055",
+    "desirefx_me_056",
+    "desirefx_me_057",
+    "desirefx_me_058",
+    "desirefx_me_059",
+    "desirefx_me_060",
+    "desirefx_me_061",
+    "desirefx_me_063",
+    "desirefx_me_064",
+    "desirefx_me_065",
+    "desirefx_me_066",
+    "desirefx_me_067",
+    "desirefx_me_068",
+    "desirefx_me_069",
+    "desirefx_me_070",
+    "desirefx_me_071",
+    "desirefx_me_072",
+    "desirefx_me_073",
+    "desirefx_me_074",
+    "desirefx_me_075",
+    "desirefx_me_076",
+    "desirefx_me_077",
+    "desirefx_me_080",
+    "desirefx_me_081"
+  ],
+  "objects_without_uv": [
+    "desirefx_me_004",
+    "desirefx_me_006",
+    "desirefx_me_007",
+    "desirefx_me_010",
+    "desirefx_me_012",
+    "desirefx_me_013",
+    "desirefx_me_016",
+    "desirefx_me_018",
+    "desirefx_me_019",
+    "desirefx_me_022",
+    "desirefx_me_024",
+    "desirefx_me_025",
+    "desirefx_me_062"
+  ],
+  "material_note": "The source MTL defines only wire materials and contains no texture map directives. Texture-to-material assignment remains unverified."
+}
