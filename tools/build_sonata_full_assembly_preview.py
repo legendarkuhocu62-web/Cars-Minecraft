@@ -278,9 +278,24 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
             # roof/body contours and made the previous rear panes malformed.
             lower_rear[side]=curve_samples(pts,"bottom")
 
-    panes=[]; remove=np.zeros(len(body_mesh.faces),dtype=bool)
-    face_centers=body_mesh.vertices[body_mesh.faces].mean(axis=1)
-    face_normals=body_mesh.face_normals
+    panes=[]
+    remove=np.zeros(len(body_mesh.faces),dtype=bool)
+    remove_roof=np.zeros(len(roof_mesh.faces),dtype=bool)
+
+    def mark_aperture_intersections(mesh,remove_mask,side,cut_polygon):
+        tri3=mesh.vertices[mesh.faces]
+        tri2=tri3[:,:,:2]
+        tri_min=tri2.min(axis=1); tri_max=tri2.max(axis=1)
+        pmin=cut_polygon.min(axis=0); pmax=cut_polygon.max(axis=0)
+        tri_center_z=tri3[:,:,2].mean(axis=1)
+        side_mask=(tri_center_z>1.8) if side>0 else (tri_center_z<-1.8)
+        bbox_mask=np.all(tri_max>=pmin,axis=1)&np.all(tri_min<=pmax,axis=1)
+        candidates=np.flatnonzero(side_mask&bbox_mask)
+        if len(candidates):
+            aperture=Polygon(cut_polygon)
+            tri_polys=shapely_polygons(tri2[candidates])
+            hits=np.asarray(shapely_intersects(tri_polys,aperture),dtype=bool)
+            remove_mask[candidates[hits]]=True
     for side in (1,-1):
         for label,top,bottom in (
             ("front",upper_front.get(side),lower_front.get(side)),
@@ -365,33 +380,23 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
                           "bounds_max":vertices.max(0).tolist()})
             # Cut only faces inside the actual curved glazing outline.
             # Keep the roof intact: it is painted bodywork, not glazing.
-            # Remove every body-shell triangle that intersects the window
-            # aperture, not just triangles whose centroids fall inside it.
-            # The old centroid-only test left large portions of the body skin
-            # covering the dark panes, which made the windows look silver.
+            # Both the main body shell and the roof-outer mesh contain
+            # triangles that extend across the side-window openings. Cut
+            # their actual triangle/polygon intersections, but only inside
+            # the side-window outline; the roof crown remains untouched.
             cut_center=polygon.mean(axis=0)
             cut_polygon=cut_center+(polygon-cut_center)*1.035
-            tri3=body_mesh.vertices[body_mesh.faces]
-            tri2=tri3[:,:,:2]
-            tri_min=tri2.min(axis=1); tri_max=tri2.max(axis=1)
-            pmin=cut_polygon.min(axis=0); pmax=cut_polygon.max(axis=0)
-            # Match the original side test by triangle centroid. Requiring
-            # every vertex to remain beyond the side threshold skipped slanted
-            # shell triangles that still overlap the aperture.
-            tri_center_z=tri3[:,:,2].mean(axis=1)
-            side_mask=(tri_center_z>1.8) if side>0 else (tri_center_z<-1.8)
-            bbox_mask=np.all(tri_max>=pmin,axis=1)&np.all(tri_min<=pmax,axis=1)
-            candidates=np.flatnonzero(side_mask&bbox_mask)
-            if len(candidates):
-                aperture=Polygon(cut_polygon)
-                tri_polys=shapely_polygons(tri2[candidates])
-                hits=np.asarray(shapely_intersects(tri_polys,aperture),dtype=bool)
-                remove[candidates[hits]]=True
+            mark_aperture_intersections(body_mesh,remove,side,cut_polygon)
+            mark_aperture_intersections(roof_mesh,remove_roof,side,cut_polygon)
     removed=int(remove.sum())
+    removed_roof=int(remove_roof.sum())
     if removed:
         body_mesh.update_faces(~remove)
         body_mesh.remove_unreferenced_vertices()
-    return panes, body_mesh, roof_mesh, {"removed_body_faces":removed,"removed_roof_outer_faces":0}
+    if removed_roof:
+        roof_mesh.update_faces(~remove_roof)
+        roof_mesh.remove_unreferenced_vertices()
+    return panes, body_mesh, roof_mesh, {"removed_body_faces":removed,"removed_roof_outer_faces":removed_roof}
 
 
 def main():
