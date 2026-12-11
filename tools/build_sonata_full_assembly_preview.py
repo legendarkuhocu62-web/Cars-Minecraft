@@ -522,6 +522,11 @@ def main():
                 for j in range(1,len(ids)-1): faces.append([ids[0],ids[j],ids[j+1]])
         if not faces: continue
         vv=(np.asarray(outv)-origin)*scale
+        # The source mirror-face meshes sit slightly recessed behind the shell rim.
+        # Move only these two oval reflector surfaces outward by 4 mm per side;
+        # leave the original housing and stalk geometry untouched.
+        if gid=="desirefx_me_062":
+            vv[:,2] += np.sign(vv[:,2]) * 0.004
         # Vehicle stands on Y=0, preserve every object's offset in the same frame.
         kind=KNOWN.get(gid,("","unclassified"))[1]
         name=KNOWN.get(gid,(gid,kind))[0]
