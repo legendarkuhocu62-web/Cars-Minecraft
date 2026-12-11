@@ -16,7 +16,7 @@ TARGET="desirefx_me_075"
 with zipfile.ZipFile(SRC) as z:
     names=z.namelist()
     objname=next(n for n in names if n.lower().endswith(".obj"))
-    verts=[]; uvs=[]; faces=[]; active=None; material="(none)"
+    verts=[]; uvs=[]; faces=[]; face_samples=[]; active=None; material="(none)"
     mtl_text=[]
     for n in names:
         if n.lower().endswith(".mtl"):
@@ -33,6 +33,7 @@ with zipfile.ZipFile(SRC) as z:
         elif s.startswith("usemtl "):
             material=s[7:].strip()
         elif s.startswith("f ") and active==TARGET:
+            if len(face_samples)<30: face_samples.append({"active_group":active,"raw":s[:1200]})
             corners=[]
             for tok in s.split()[1:]:
                 b=tok.split("/")
@@ -49,7 +50,7 @@ V=np.asarray(verts,dtype=np.float32); UV=np.asarray(uvs,dtype=np.float32)
 # Audit the actual texture-coordinate indices referenced by group 075.
 referenced_ti=[corner[1] for face in faces for corner in face if corner[1] is not None]
 unique_ti=sorted(set(referenced_ti))
-uv_audit={"group_face_corners":sum(len(face) for face in faces),"corners_with_uv_index":len(referenced_ti),"unique_uv_indices":len(unique_ti),"uv_index_min":min(unique_ti) if unique_ti else None,"uv_index_max":max(unique_ti) if unique_ti else None,"sample_indices_and_values":[{"index":i,"uv":UV[i].tolist()} for i in unique_ti[:40]],"first_uv_coordinates":UV[:20].tolist()}
+uv_audit={"group_face_corners":sum(len(face) for face in faces),"corners_with_uv_index":len(referenced_ti),"unique_uv_indices":len(unique_ti),"uv_index_min":min(unique_ti) if unique_ti else None,"uv_index_max":max(unique_ti) if unique_ti else None,"sample_indices_and_values":[{"index":i,"uv":UV[i].tolist()} for i in unique_ti[:40]],"first_uv_coordinates":UV[:20].tolist(),"sample_face_lines":face_samples}
 (OUT/"group075-uv-index-audit.json").write_text(json.dumps(uv_audit,indent=2),encoding="utf-8")
 # Rebuild geometry-connected components and retain each face's UV corners.
 parent={}
