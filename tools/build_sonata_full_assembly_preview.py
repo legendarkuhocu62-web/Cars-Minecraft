@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Export every OBJ group from the original Sonata archive in one shared coordinate frame."""
+import json, zipfile
+from pathlib import Path
+import numpy as np
+import trimesh
+
+SRC = Path("source/Hyundai Sonata 2024 (1).zip")
+OUT = Path("build/sonata-full-assembly")
+TARGET_LENGTH = 16.0
+KNOWN = {
+    "desirefx_me_027": ("main_body_shell", "body"),
+    "desirefx_me_054": ("interior_candidate", "cabin"),
+    "desirefx_me_028": ("rim_1", "rim"),
+    "desirefx_me_031": ("rim_2", "rim"),
+    "desirefx_me_041": ("rim_3", "rim"),
+    "desirefx_me_045": ("rim_4", "rim"),
+    "desirefx_me_029": ("tire_1", "tire"),
+    "desirefx_me_033": ("tire_2", "tire"),
+    "desirefx_me_043": ("tire_3", "tire"),
+    "desirefx_me_047": ("tire_4", "tire"),
+}
+def material(kind):
+    colors = {
+        "body": ([155, 169, 180, 255], .72, .26),
+        "cabin": ([34, 38, 42, 255], .04, .86),
+        "rim": ([180, 188, 195, 255], .88, .25),
+        "tire": ([24, 26, 28, 255], 0.0, .98),
+        "unclassified": ([125, 135, 145, 255], .35, .58),
+    }
+    c, m, r = colors[kind]
+    return trimesh.visual.material.PBRMaterial(name=f"Provisional {kind}", baseColorFactor=c, metallicFactor=m, roughnessFactor=r)
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(SRC) as z:
+        obj = next(n for n in z.namelist() if n.lower().endswith(".obj"))
+        V, UV, groups = [], [], {}
+        active = None
+        for raw in z.open(obj):
+            line = raw.decode("utf-8", "replace").strip()
+            if not line or line.startswith("#"): continue
+            if line.startswith("v "):
+                p=line.split(); V.append([float(p[1]),float(p[2]),float(p[3])])
+            elif line.startswith("vt "):
+                p=line.split(); UV.append([float(p[1]),float(p[2])])
+            elif line.startswith(("o ","g ")):
+                active=line[2:].strip()
+                groups.setdefault(active, [])
+            elif line.startswith("f ") and active:
+                groups.setdefault(active, []).append(line.split()[1:])
+    V=np.asarray(V,dtype=np.float64); UV=np.asarray(UV,dtype=np.float64)
+    # Use measured full-body length rather than arbitrary per-part centering.
+    # X is the longitudinal axis in the supplied OBJ.
+    body_group_faces = groups.get("desirefx_me_027", [])
+    body_vi=[]
+    for poly in body_group_faces:
+        for t in poly:
+            b=t.split("/")[0]; i=int(b); body_vi.append(i-1 if i>0 else len(V)+i)
+    body_pts=V[np.asarray(body_vi,dtype=int)]
+    xmin,xmax=body_pts[:,0].min(),body_pts[:,0].max()
+    scale=TARGET_LENGTH/(xmax-xmin)
+    gmin,gmax=V.min(axis=0),V.max(axis=0)
+    origin=np.array([(xmin+xmax)/2.0,gmin[1],(gmin[2]+gmax[2])/2.0])
+    scene=trimesh.Scene()
+    report=[]
+    for gid, polygons in groups.items():
+        if not polygons: continue
+        lookup={}; outv=[]; outuv=[]; faces=[]; missing=0; invalid=0
+        for poly in polygons:
+            ids=[]
+            for token in poly:
+                b=token.split("/")
+                vi=int(b[0]); vi=vi-1 if vi>0 else len(V)+vi
+                ti=-1
+                if len(b)>1 and b[1]:
+                    ti=int(b[1]); ti=ti-1 if ti>0 else len(UV)+ti
+                if not (0<=vi<len(V)): invalid+=1; continue
+                if not (0<=ti<len(UV)): missing+=1; ti=-1
+                key=(vi,ti)
+                if key not in lookup:
+                    lookup[key]=len(outv); outv.append(V[vi]); outuv.append(UV[ti] if ti>=0 else [0,0])
+                ids.append(lookup[key])
+            if len(ids)>=3:
+                for j in range(1,len(ids)-1): faces.append([ids[0],ids[j],ids[j+1]])
+        if not faces: continue
+        vv=(np.asarray(outv)-origin)*scale
+        # Vehicle stands on Y=0, preserve every object's offset in the same frame.
+        kind=KNOWN.get(gid,("","unclassified"))[1]
+        name=KNOWN.get(gid,(gid,kind))[0]
+        mesh=trimesh.Trimesh(vertices=vv,faces=np.asarray(faces),process=False)
+        if missing == 0:
+            mesh.visual=trimesh.visual.texture.TextureVisuals(uv=np.asarray(outuv,dtype=np.float32),material=material(kind))
+        else:
+            mesh.visual=trimesh.visual.ColorVisuals(mesh=mesh,face_colors=material(kind).baseColorFactor)
+        scene.add_geometry(mesh,geom_name=name,node_name=name)
+        report.append({
+            "group":gid,"name":name,"material_class":kind,
+            "source_faces":len(polygons),"triangles":len(faces),
+            "missing_uv_corners":missing,"invalid_vertices":invalid,
+            "bounds":np.array([vv.min(axis=0),vv.max(axis=0)]).round(5).tolist()
+        })
+    glb=scene.export(file_type="glb")
+    (OUT/"sonata-all-76-groups.glb").write_bytes(glb)
+    result={
+        "source_obj":obj,"source_group_count":len(groups),
+        "exported_group_count":len(report),"total_triangles":sum(x["triangles"] for x in report),
+        "body_length_source_units":float(xmax-xmin),"target_body_length":TARGET_LENGTH,
+        "scale":scale,"origin_source_units":origin.tolist(),
+        "uv_complete_groups":sum(x["missing_uv_corners"]==0 for x in report),
+        "groups":report,
+        "limitations":[
+            "All OBJ groups are included, but object names are not reliable semantic labels.",
+            "Unclassified objects use a neutral provisional material; no logo, fascia, lamp, or panel identity is asserted.",
+            "This is a full-assembly inspection GLB, not a Minecraft addon.",
+            "The original source ZIP is read-only."
+        ]
+    }
+    (OUT/"sonata-all-groups-report.json").write_text(json.dumps(result,indent=2))
+    print(json.dumps({k:v for k,v in result.items() if k!="groups"},indent=2))
+if __name__=="__main__": main()
