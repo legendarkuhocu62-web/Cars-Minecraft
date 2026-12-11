@@ -202,7 +202,7 @@ def patch_glb_glass_alpha(glb_bytes):
             mat["alphaMode"] = "OPAQUE"
             mat["doubleSided"] = True
             mat["pbrMetallicRoughness"]["baseColorFactor"] = [0.035, 0.07, 0.11, 1.0]
-            mat["pbrMetallicRoughness"]["roughnessFactor"] = 0.26
+            mat["pbrMetallicRoughness"]["roughnessFactor"] = 0.72
             changed = True
     if not changed:
         raise RuntimeError("Glazing material was not found in exported GLB")
