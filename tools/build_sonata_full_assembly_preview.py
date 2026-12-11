@@ -75,17 +75,20 @@ def load_source_textures(z, names):
         "plate_uk": read_image("unnamed.jpg"),
     }
 
-def save_uv_fit_preview(image, uv, faces, path, normals=None, sidewall_only=False):
+def save_uv_fit_preview(image, uv, faces, path, normals=None, sidewall_only=False, ring_only=False):
     if image is None or uv is None:
         return
     canvas=image.copy().convert("RGB")
     draw=ImageDraw.Draw(canvas)
     w,h=canvas.size
+    mask=np.ones(len(faces),dtype=bool)
     if sidewall_only and normals is not None:
-        mask=np.abs(np.asarray(normals)[:,2])>0.62
-        selected=faces[mask]
-    else:
-        selected=faces
+        mask &= np.abs(np.asarray(normals)[:,2])>0.62
+    if ring_only:
+        centers=np.asarray(uv)[np.asarray(faces)].mean(axis=1)
+        radius=np.linalg.norm(centers-np.array([0.5,0.5]),axis=1)
+        mask &= (radius>0.33)&(radius<0.495)
+    selected=faces[mask]
     step=max(1,len(selected)//18000)
     for face in selected[::step]:
         pts=[]
@@ -310,6 +313,7 @@ def main():
             if gid=="desirefx_me_029":
                 save_uv_fit_preview(textures.get("tire_sidewall"),uv_array,np.asarray(faces),OUT/"uv-fit-tire-029.png")
                 save_uv_fit_preview(textures.get("tire_sidewall"),uv_array,np.asarray(faces),OUT/"uv-fit-tire-sidewall-029.png",mesh.face_normals,True)
+                save_uv_fit_preview(textures.get("tire_sidewall"),uv_array,np.asarray(faces),OUT/"uv-fit-tire-sidewall-ring-029.png",mesh.face_normals,True,True)
             if gid=="desirefx_me_003":
                 save_uv_fit_preview(textures.get("rim_diffuse"),uv_array,np.asarray(faces),OUT/"uv-fit-rotor-003.png")
             mesh.visual=trimesh.visual.texture.TextureVisuals(uv=uv_array,material=material(kind, textures))
