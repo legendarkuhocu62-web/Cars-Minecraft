@@ -361,7 +361,7 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh, sou
     # Use the original source glazing meshes (groups 074/076) rather than
     # synthesizing side panes from inferred curves. The inferred front-door
     # lower boundary collapses near the A-pillar and mis-seats the generated glass.
-    for side in ():
+    for side in (1, -1):
         for label,top,bottom in (
             ("front",upper_front.get(side),lower_front.get(side)),
             ("rear_door",upper_rear.get(side),lower_rear.get(side)),
