@@ -281,14 +281,18 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
             xhi=min(top[:,0].max(),bottom[:,0].max())
             if xhi-xlo<1.2:
                 raise RuntimeError(f"Insufficient overlap for {label} window boundary on side {side}")
-            from scipy.interpolate import UnivariateSpline
+            from scipy.interpolate import PchipInterpolator
+            def smooth_samples(values,window=9):
+                values=np.asarray(values,dtype=np.float64)
+                pad=window//2
+                padded=np.pad(values,(pad,pad),mode="edge")
+                return np.convolve(padded,np.ones(window)/window,mode="valid")
             xs=np.linspace(xlo,xhi,240)
-            # Smooth source-frame sampling noise before lofting the glass;
-            # otherwise tiny z fluctuations create visible vertical pleats.
-            top_y=UnivariateSpline(top[:,0],top[:,1],s=0.002,k=3)(xs)
-            top_z=UnivariateSpline(top[:,0],top[:,2],s=0.025,k=3)(xs)
-            bot_y=UnivariateSpline(bottom[:,0],bottom[:,1],s=0.001,k=3)(xs)
-            bot_z=UnivariateSpline(bottom[:,0],bottom[:,2],s=0.008,k=3)(xs)
+            # Low-pass the source frame samples without spline overshoot.
+            top_y=PchipInterpolator(top[:,0],smooth_samples(top[:,1],7))(xs)
+            top_z=PchipInterpolator(top[:,0],smooth_samples(top[:,2],11))(xs)
+            bot_y=PchipInterpolator(bottom[:,0],smooth_samples(bottom[:,1],7))(xs)
+            bot_z=PchipInterpolator(bottom[:,0],smooth_samples(bottom[:,2],11))(xs)
             valid=top_y>bot_y+0.008
             ids=np.flatnonzero(valid)
             if len(ids)<40:
