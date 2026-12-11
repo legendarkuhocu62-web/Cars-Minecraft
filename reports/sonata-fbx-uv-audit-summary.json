@@ -1,0 +1,93 @@
+{
+  "source": "Hyundai Sonata 2024/Hyundai Sonata.fbx",
+  "audit_date": "2026-12-11",
+  "fbx_bytes": 19314912,
+  "assimp_info": {
+    "nodes": 225,
+    "meshes": 62,
+    "materials": 1,
+    "embedded_textures": 0,
+    "vertices": 911415,
+    "faces": 394928
+  },
+  "gltf_export": {
+    "primitive_count": 105,
+    "primitives_with_texcoord0": 89,
+    "primitives_without_texcoord0": 16,
+    "unique_mesh_names": 77
+  },
+  "critical_findings": [
+    "The FBX preserves UV0 for the main body group desirefx.me_027 (35,502 exported vertices). The OBJ audit had found only one UV index for this group.",
+    "The FBX preserves UV0 for group desirefx.me_075 (4,692 exported vertices), unlike the OBJ group 075 UV data.",
+    "All four tire groups 029, 033, 043 and 047 preserve UV0.",
+    "Cabin candidate group 054 preserves UV0.",
+    "FBX material data is not production-ready: Assimp reports one generic material and zero embedded textures; the nine external image files are present in the archive but not linked by the FBX export."
+  ],
+  "no_uv_meshes": [
+    {
+      "mesh": "desirefx.me_004",
+      "vertices": 1032
+    },
+    {
+      "mesh": "desirefx.me_006",
+      "vertices": 2316
+    },
+    {
+      "mesh": "desirefx.me_007",
+      "vertices": 2088
+    },
+    {
+      "mesh": "desirefx.me_010",
+      "vertices": 1032
+    },
+    {
+      "mesh": "desirefx.me_012",
+      "vertices": 2316
+    },
+    {
+      "mesh": "desirefx.me_013",
+      "vertices": 2088
+    },
+    {
+      "mesh": "desirefx.me_016",
+      "vertices": 1032
+    },
+    {
+      "mesh": "desirefx.me_018",
+      "vertices": 2316
+    },
+    {
+      "mesh": "desirefx.me_019",
+      "vertices": 2088
+    },
+    {
+      "mesh": "desirefx.me_022",
+      "vertices": 1032
+    },
+    {
+      "mesh": "desirefx.me_024",
+      "vertices": 2316
+    },
+    {
+      "mesh": "desirefx.me_025",
+      "vertices": 2088
+    },
+    {
+      "mesh": "desirefx.me_062",
+      "vertices": 450
+    }
+  ],
+  "textures": [
+    "bump.jpg",
+    "diffuse.jpg",
+    "normal.jpg",
+    "number.jpg",
+    "ottone_big_s.jpg",
+    "Scratches.jpg",
+    "specular.jpg",
+    "Toyo_Proxes_CT01.jpg",
+    "unnamed.jpg"
+  ],
+  "texture_caveat": "diffuse.jpg appears to be a grayscale circular/brushed pattern in the contact sheet, not an obvious factory body-color atlas. Do not assign it to the body until its UV alignment is visually verified.",
+  "next_step": "Use FBX, not OBJ, as the geometry/UV source for a new preview; retain node transforms and assign external textures only after per-part UV validation."
+}
