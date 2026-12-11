@@ -284,7 +284,7 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
             if len(q)>20:
                 lower_rear[side]=curve_samples(q,"top")
 
-    panes=[]; remove=np.zeros(len(body_mesh.faces),dtype=bool); roof_remove=np.zeros(len(roof_mesh.faces),dtype=bool)
+    panes=[]; remove=np.zeros(len(body_mesh.faces),dtype=bool)
     face_centers=body_mesh.vertices[body_mesh.faces].mean(axis=1)
     face_normals=body_mesh.face_normals
     for side in (1,-1):
@@ -366,31 +366,16 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
                           "minimum_vertical_gap":float(np.min(top_y-bot_y)),
                           "bounds_min":vertices.min(0).tolist(),
                           "bounds_max":vertices.max(0).tolist()})
-            # Remove the main-shell skin within the measured pane bounds.
-            # The side shell is a closed surface with many slanted triangles;
-            # polygon-centroid filtering alone missed most overlapping faces.
-            pane_lo=vertices.min(axis=0); pane_hi=vertices.max(axis=0)
-            inside_box=((face_centers[:,0]>=pane_lo[0]-0.008)&
-                        (face_centers[:,0]<=pane_hi[0]+0.008)&
-                        (face_centers[:,1]>=pane_lo[1]-0.008)&
-                        (face_centers[:,1]<=pane_hi[1]+0.008))
+            # Cut only faces inside the actual curved glazing outline.
+            # Keep the roof intact: it is painted bodywork, not glazing.
             on_side=(face_centers[:,2]>1.8) if side>0 else (face_centers[:,2]<-1.8)
-            remove |= on_side & inside_box
-            roof_centers=roof_mesh.triangles_center
-            roof_side=(roof_centers[:,2]>1.8) if side>0 else (roof_centers[:,2]<-1.8)
-            roof_tri_xy=roof_mesh.vertices[roof_mesh.faces][:,:,:2]
-            roof_vertex_inside=points_inside_polygon(roof_tri_xy.reshape(-1,2),polygon).reshape(-1,3).any(axis=1)
-            roof_center_inside=points_inside_polygon(roof_centers[:,[0,1]],polygon)
-            roof_remove |= roof_side & (roof_center_inside | roof_vertex_inside)
+            inside_outline=points_inside_polygon(face_centers[:,[0,1]],polygon)
+            remove |= on_side & inside_outline
     removed=int(remove.sum())
-    roof_removed=int(roof_remove.sum())
     if removed:
         body_mesh.update_faces(~remove)
         body_mesh.remove_unreferenced_vertices()
-    if roof_removed:
-        roof_mesh.update_faces(~roof_remove)
-        roof_mesh.remove_unreferenced_vertices()
-    return panes, body_mesh, roof_mesh, {"removed_body_faces":removed,"removed_roof_outer_faces":roof_removed}
+    return panes, body_mesh, roof_mesh, {"removed_body_faces":removed,"removed_roof_outer_faces":0}
 
 
 def main():
