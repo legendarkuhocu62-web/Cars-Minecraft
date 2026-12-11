@@ -99,10 +99,15 @@ def main():
         # deliberately confined to this preview; the full GLB above stays exact.
         # Mobile LOD: keep the large exterior shell much denser than small
         # hidden parts. This is a viewing copy only; the MASTER mesh is untouched.
-        ratio = 0.38 if gid == "desirefx_me_027" else 0.20
-        preview_mesh = mesh.simplify_quadric_decimation(
-            face_count=max(500, int(len(faces) * ratio))
-        )
+        # Preserve the smooth exterior shell at source resolution; decimation
+        # of this large surface caused visible dents and waviness.
+        if gid == "desirefx_me_027":
+            preview_mesh = mesh.copy()
+        else:
+            ratio = 0.20
+            preview_mesh = mesh.simplify_quadric_decimation(
+                face_count=max(500, int(len(faces) * ratio))
+            )
         preview_mesh.visual = trimesh.visual.ColorVisuals(
             mesh=preview_mesh,
             face_colors=np.tile(np.asarray(material(kind).baseColorFactor, dtype=np.uint8), (len(preview_mesh.faces), 1))
@@ -117,17 +122,18 @@ def main():
     glb=scene.export(file_type="glb")
     (OUT/"sonata-all-76-groups.glb").write_bytes(glb)
     preview_glb=preview_scene.export(file_type="glb")
-    (OUT/"sonata-all-76-groups-mobile.glb").write_bytes(preview_glb)
+    (OUT/"sonata-all-76-groups-mobile-raw.glb").write_bytes(preview_glb)
     result={
-        "source_obj":obj,"source_group_count":len(groups),"mobile_lod_profile":"body 38%, other parts 20%",
+        "source_obj":obj,"source_group_count":len(groups),"mobile_lod_profile":"body 100% source geometry, other parts 20%; Draco compression in CI",
         "exported_group_count":len(report),"total_triangles":sum(x["triangles"] for x in report),
         "body_length_source_units":float(xmax-xmin),"target_body_length":TARGET_LENGTH,
         "scale":scale,"origin_source_units":origin.tolist(),
         "uv_complete_groups":sum(x["missing_uv_corners"]==0 for x in report),
         "groups":report,
         "mobile_lod_triangles":sum(len(g.faces) for g in preview_scene.geometry.values()),
-        "mobile_lod_bytes":len(preview_glb),
-        "mobile_lod_policy":{"main_body_shell_ratio":0.38,"other_groups_ratio":0.20,"method":"per-object quadric decimation","source_master_modified":False},
+        "mobile_lod_bytes_uncompressed":len(preview_glb),
+        "mobile_lod_target_max_bytes":25*1024*1024,
+        "mobile_lod_policy":{"main_body_shell_ratio":1.0,"other_groups_ratio":0.20,"method":"preserve body shell; per-object quadric decimation on secondary parts; Draco compression","source_master_modified":False},
         "limitations":[
             "All OBJ groups are included, but object names are not reliable semantic labels.",
             "Unclassified objects use a neutral provisional material; no logo, fascia, lamp, or panel identity is asserted.",
