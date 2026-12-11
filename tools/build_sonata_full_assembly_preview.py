@@ -303,7 +303,13 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
             ids=np.flatnonzero(valid)
             if len(ids)<40:
                 raise RuntimeError(f"Upper/lower curves do not enclose enough area for {label} window on side {side}")
-            lo_i,hi_i=ids[0],ids[-1]+1
+            # Keep only the longest continuous opening. Joining separated
+            # valid spans bridged crossed upper/lower curves and twisted glass.
+            runs=np.split(ids,np.flatnonzero(np.diff(ids)>1)+1)
+            run=max(runs,key=len)
+            if len(run)<40:
+                raise RuntimeError(f"No continuous opening for {label} window on side {side}")
+            lo_i,hi_i=int(run[0]),int(run[-1])+1
             xs=xs[lo_i:hi_i]; top_y=top_y[lo_i:hi_i]; top_z=top_z[lo_i:hi_i]
             bot_y=bot_y[lo_i:hi_i]; bot_z=bot_z[lo_i:hi_i]
             polygon3=np.vstack([np.column_stack([xs,top_y,top_z]),
@@ -339,7 +345,9 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
                 uv=np.zeros((len(vertices),2),dtype=np.float32),material=material("glass",{}))
             panes.append({"mesh":pane,"name":f"{label}_side_{'left' if side>0 else 'right'}",
                           "triangles":len(faces),"boundary_samples":len(polygon3),
-                          "interior_samples":len(vertices)-len(polygon3),"bounds_min":vertices.min(0).tolist(),
+                          "interior_samples":len(vertices)-len(polygon3),
+                          "minimum_vertical_gap":float(np.min(top_y-bot_y)),
+                          "bounds_min":vertices.min(0).tolist(),
                           "bounds_max":vertices.max(0).tolist()})
             facing=(face_normals[:,2]>0.12)&(face_centers[:,2]>0.5) if side>0 else (face_normals[:,2]<-0.12)&(face_centers[:,2]<-0.5)
             remove |= facing & points_inside_polygon(face_centers[:,[0,1]],polygon)
