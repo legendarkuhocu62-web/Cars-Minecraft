@@ -628,7 +628,7 @@ def main():
                         },
             "body_paint":"Clean brighter metallic-silver PBR material only; archive contains no verified factory body-paint image."
         },"mobile_lod_profile":"100% source geometry for every OBJ group except original body faces reassigned to glass; no mesh decimation; front and rear-door glass fitted between actual upper frame and lower door-edge curves; groups 053/076 retain dark glazing; group 074 remains divider/trim; matte dark mirror face; clean silver PBR paint; no white tire decal; Draco compression in CI",
-        "exported_group_count":len(report),"generated_side_glazing":generated_side_glazing,"glazing_cut_report":glazing_report,"total_triangles":sum(x["triangles"] for x in report)+sum(x["triangles"] for x in generated_side_glazing),
+        "exported_group_count":len(report),"generated_side_glazing":generated_side_glazing,"glazing_cut_report":glazing_report,"total_triangles":sum(len(g.faces) for g in preview_scene.geometry.values()),
         "body_length_source_units":float(xmax-xmin),"target_body_length":TARGET_LENGTH,
         "scale":scale,"origin_source_units":origin.tolist(),
         "uv_complete_groups":sum(x["missing_uv_corners"]==0 for x in report),
