@@ -15,10 +15,10 @@ KNOWN = {
     # Roof is a separate large exterior panel. Keep it painted, never glass.
     "desirefx_me_075": ("roof_panel", "body"),
     # Transparent glazing candidates identified as thin curved panes.
-    "desirefx_me_051": ("side_window_surround_candidate", "window_trim"),
-    "desirefx_me_053": ("rear_glass_edge_trim_candidate", "window_trim"),
+    "desirefx_me_051": ("side_window_glazing", "glass"),
+    "desirefx_me_053": ("rear_windshield_glass", "glass"),
     "desirefx_me_074": ("window_divider_and_frame", "window_trim"),
-    "desirefx_me_076": ("front_glass_edge_trim_candidate", "window_trim"),
+    "desirefx_me_076": ("front_windshield_glazing", "glass"),
     # Four repeated brake-area hardware sets around the wheel centers.
     # Kept as separate candidate parts; no UVs on most of these groups.
     "desirefx_me_004": ("brake_hardware_1a", "brake_hardware"),
@@ -140,101 +140,6 @@ def patch_glb_glass_alpha(glb_bytes):
     new_total = 12 + 8 + len(encoded) + len(rest)
     return struct.pack("<4sII", magic, version, new_total) + struct.pack("<I4s", len(encoded), b"JSON") + encoded + rest
 
-def build_glazing_from_body_boundaries(vertices, body_polygons, origin, scale):
-    """Fill verified window apertures using the exact boundary loops of body group 027."""
-    from collections import defaultdict, deque
-    from scipy.spatial import Delaunay
-    edge_counts=defaultdict(int)
-    for poly in body_polygons:
-        ids=[]
-        for token in poly:
-            vi=int(token.split("/")[0]); vi=vi-1 if vi>0 else len(vertices)+vi
-            if 0<=vi<len(vertices): ids.append(vi)
-        if len(ids)<3: continue
-        for j in range(1,len(ids)-1):
-            tri=(ids[0],ids[j],ids[j+1])
-            for a,b in ((tri[0],tri[1]),(tri[1],tri[2]),(tri[2],tri[0])):
-                edge_counts[tuple(sorted((a,b)))]+=1
-    adj=defaultdict(set)
-    for (a,b),count in edge_counts.items():
-        if count==1: adj[a].add(b); adj[b].add(a)
-    seen=set(); found=[]; pane_serial={"side_window":0}
-    for start in adj:
-        if start in seen: continue
-        stack=[start]; comp=set()
-        while stack:
-            v=stack.pop()
-            if v in comp: continue
-            comp.add(v); seen.add(v); stack.extend(adj[v]-comp)
-        if len(comp)<80 or len(comp)>600: continue
-        if any(len(adj[v])!=2 for v in comp): continue
-        # Order the closed loop deterministically.
-        first=min(comp); loop=[first]; prev=None; cur=first
-        for _ in range(len(comp)+2):
-            nxt=[v for v in adj[cur] if v!=prev]
-            if not nxt: break
-            nxt=sorted(nxt)
-            candidate=nxt[0] if nxt[0]!=first or len(nxt)==1 else nxt[-1]
-            if candidate==first: break
-            loop.append(candidate); prev,cur=cur,candidate
-        if len(loop)!=len(comp): continue
-        pts=vertices[np.asarray(loop,dtype=np.int64)]
-        lo=pts.min(0); hi=pts.max(0); size=hi-lo; center=(lo+hi)/2
-        sx,sy,sz=size
-        label=None
-        # Coordinates are from the source OBJ: X=length, Y=height, Z=width.
-        if sx>850 and sx<1400 and sy>500 and sz<230 and (center[2]<1400 or center[2]>2500):
-            label="side_window"
-        elif sx>1000 and sz>1200 and sy>180 and sy<380 and center[1]>750:
-            label="rear_windshield"
-        elif sx<650 and sz>1200 and sy>90 and sy<220 and center[1]>900:
-            label="front_windshield"
-        if not label: continue
-        # Project the curved boundary onto its best-fit plane, triangulate,
-        # and retain only triangles whose centroids lie inside the loop.
-        centered=pts-pts.mean(axis=0)
-        _,_,vh=np.linalg.svd(centered,full_matrices=False)
-        uv=centered@vh[:2].T
-        try: tri=Delaunay(uv)
-        except Exception: continue
-        def inside(point, polygon):
-            x,y=point; hit=False
-            for i in range(len(polygon)):
-                x1,y1=polygon[i]; x2,y2=polygon[(i+1)%len(polygon)]
-                if ((y1>y)!=(y2>y)) and x < (x2-x1)*(y-y1)/(y2-y1+1e-20)+x1: hit=not hit
-            return hit
-        faces=[]
-        for face in tri.simplices:
-            if inside(uv[face].mean(axis=0),uv): faces.append(face.tolist())
-        if not faces: continue
-        # Nudge the pane fractionally toward the cabin to avoid z-fighting.
-        normal=vh[2]
-        if label=="side_window":
-            normal=np.array([0.0,0.0,1.0 if center[2]>1841.0 else -1.0])
-        else:
-            if np.dot(normal,center-np.array([-1800.0,900.0,1841.0]))<0: normal=-normal
-        pane_pts=pts-normal*1.25
-        mesh=trimesh.Trimesh(vertices=(pane_pts-origin)*scale,faces=np.asarray(faces,dtype=np.int64),process=False)
-        mesh.visual=trimesh.visual.texture.TextureVisuals(
-            uv=np.zeros((len(pane_pts),2),dtype=np.float32),
-            material=material("glass",{})
-        )
-        if label=="side_window":
-            pane_serial[label]+=1
-            unique_name=f"side_window_{pane_serial[label]}"
-        else:
-            unique_name=label
-        found.append((unique_name,mesh,{"boundary_vertices":len(loop),"triangles":len(faces),
-            "bounds_min":lo.tolist(),"bounds_max":hi.tolist(),"center":center.tolist()}))
-    # Exactly four side windows (front/rear on both sides) and two windshields
-    # should be present in this source body. Refuse to silently ship partial panes.
-    side_count=sum(1 for x in found if x[0].startswith("side_window_"))
-    front_count=sum(1 for x in found if x[0]=="front_windshield")
-    rear_count=sum(1 for x in found if x[0]=="rear_windshield")
-    if (side_count,front_count,rear_count)!=(4,1,1):
-        raise RuntimeError(f"Expected 4 side panes + 1 front + 1 rear windshield from body openings; found {(side_count,front_count,rear_count)}")
-    return found
-
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(SRC) as z:
@@ -336,11 +241,6 @@ def main():
             "missing_uv_corners":missing,"missing_normal_corners":missing_normals,"invalid_vertices":invalid,
             "bounds":np.array([vv.min(axis=0),vv.max(axis=0)]).round(5).tolist()
         })
-    generated_glazing=[]
-    for pane_name,pane_mesh,pane_info in build_glazing_from_body_boundaries(V, groups.get("desirefx_me_027",[]), origin, scale):
-        scene.add_geometry(pane_mesh,geom_name=pane_name,node_name=pane_name)
-        preview_scene.add_geometry(pane_mesh.copy(),geom_name=pane_name,node_name=pane_name)
-        generated_glazing.append({"name":pane_name,**pane_info})
     glb=patch_glb_glass_alpha(scene.export(file_type="glb"))
     (OUT/"sonata-all-76-groups.glb").write_bytes(glb)
     preview_glb=patch_glb_glass_alpha(preview_scene.export(file_type="glb"))
@@ -359,8 +259,8 @@ def main():
                         "specular.jpg":"unverified radial reflection map; excluded",
                         "Toyo_Proxes_CT01.jpg":"sidewall decal UV placement not verified; not stretched over tire"},
             "body_paint":"Clean silver PBR material only; archive contains no verified factory body-paint image."
-        },"mobile_lod_profile":"100% source geometry for every OBJ group; no mesh decimation; six glazing panes reconstructed from exact main-body window boundary loops; visible silver PBR body paint and dark opaque glazing; Draco compression in CI",
-        "exported_group_count":len(report),"generated_glazing_panes":generated_glazing,"total_triangles":sum(x["triangles"] for x in report)+sum(x["triangles"] for x in generated_glazing),
+        },"mobile_lod_profile":"100% source geometry for every OBJ group; no mesh decimation; original side-window and windshield meshes retained with dark opaque glazing; silver PBR body paint; Draco compression in CI",
+        "exported_group_count":len(report),"total_triangles":sum(x["triangles"] for x in report),
         "body_length_source_units":float(xmax-xmin),"target_body_length":TARGET_LENGTH,
         "scale":scale,"origin_source_units":origin.tolist(),
         "uv_complete_groups":sum(x["missing_uv_corners"]==0 for x in report),
@@ -373,7 +273,7 @@ def main():
             "All OBJ groups are included, but object names are not reliable semantic labels.",
             "Four repeated wheel-inner groups 003/009/015/021 receive a darker cast-iron rotor finish. Additional repeated wheel-area groups 004-007, 010-013, 016-019 and 022-025 receive provisional dark brake-hardware / metallic-detail finishes; exact caliper-vs-bracket sub-part identity is not proven by OBJ names.",
             "Groups 062 and 063 are paired mirror-position meshes; 063 is assigned the housing finish and 062 a provisional reflective mirror-glass finish. Their exact sub-part boundaries remain to be confirmed in the Android viewer.",
-            "Groups 027, 067 and 075 are painted exterior/roof panels. The six glass panes are generated from closed boundary loops measured directly on the original body shell 027; groups 051, 053 and 076 are not treated as glass because their source geometry does not fill the window openings. Group 074 remains dark window divider/trim.",
+            "Groups 027, 067 and 075 are painted exterior/roof panels. Original source groups 051, 053 and 076 provide the side-window and windshield glazing; group 074 is dark window divider/trim. The original pane geometry is preserved without synthetic replacements.",
             "No supplied image textures are applied in this pass because their per-part UV mapping is not verified; radial maps previously caused unwanted wheel/surface patterns.",
             "Body paint, cabin, glass, lamps and trim use clean PBR material assignments; body paint is a provisional silver material, not an original factory texture.",
             "The original OBJ MTL does not link the supplied images to semantic vehicle parts. No factory texture-to-part mapping is claimed.",
