@@ -29,3 +29,5 @@ jobs:
             build/*.jpg
           if-no-files-found: error
           retention-days: 30
+
+# Re-run FBX source inspection whenever the workflow is updated.
