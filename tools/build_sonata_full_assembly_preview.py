@@ -66,7 +66,21 @@ def material(kind):
         "unclassified": ([125, 135, 145, 255], .35, .58),
     }
     c, m, r = colors[kind]
-    return trimesh.visual.material.PBRMaterial(name=f"Provisional {kind}", baseColorFactor=c, metallicFactor=m, roughnessFactor=r)
+    if kind == "glass":
+        return trimesh.visual.material.PBRMaterial(
+            name="Provisional tinted automotive glazing",
+            baseColorFactor=c,
+            metallicFactor=m,
+            roughnessFactor=r,
+            alphaMode="BLEND",
+            doubleSided=True,
+        )
+    return trimesh.visual.material.PBRMaterial(
+        name=f"Provisional {kind}",
+        baseColorFactor=c,
+        metallicFactor=m,
+        roughnessFactor=r,
+    )
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
