@@ -389,9 +389,6 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
             mark_aperture_intersections(body_mesh,remove,side,cut_polygon)
             mark_aperture_intersections(roof_mesh,remove_roof,side,cut_polygon)
     removed_roof_side=int(remove_roof.sum())
-    if removed:
-        body_mesh.update_faces(~remove)
-        body_mesh.remove_unreferenced_vertices()
     if removed_roof_side:
         roof_mesh.update_faces(~remove_roof)
         roof_mesh.remove_unreferenced_vertices()
