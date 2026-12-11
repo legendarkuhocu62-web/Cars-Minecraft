@@ -1,0 +1,24 @@
+name: Render isolated Sonata object catalog
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "tools/render_sonata_isolated_catalog.py"
+      - ".github/workflows/render-sonata-isolated-catalog.yml"
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install rendering tools
+        run: python -m pip install numpy matplotlib
+      - name: Render isolated object catalog
+        run: python tools/render_sonata_isolated_catalog.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonata-isolated-object-catalog
+          path: build/sonata-isolated-object-catalog.png
+          if-no-files-found: error
