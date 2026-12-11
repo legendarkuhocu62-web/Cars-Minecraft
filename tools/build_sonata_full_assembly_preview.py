@@ -341,10 +341,10 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
             # Vertices are appended one complete horizontal row per t value:
             # index = row * x_count + column.
             for j in range(rows-1):
-                for i in range(len(x_top)-1):
-                    a=j*len(x_top)+i
+                for i in range(len(x_common)-1):
+                    a=j*len(x_common)+i
                     b=a+1
-                    d=(j+1)*len(x_top)+i
+                    d=(j+1)*len(x_common)+i
                     c=d+1
                     faces.append([a,d,c]); faces.append([a,c,b])
             faces=np.asarray(faces,dtype=np.int64)
