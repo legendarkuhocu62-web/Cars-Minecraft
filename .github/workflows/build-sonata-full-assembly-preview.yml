@@ -45,5 +45,6 @@ jobs:
             build/sonata-full-assembly/sonata-all-76-groups-mobile-raw.glb
             build/sonata-full-assembly/sonata-all-groups-report.json
             build/sonata-full-assembly/uv-fit-*.png
+            build/sonata-full-assembly/source-texture-contact-sheet.jpg
           if-no-files-found: error
           retention-days: 30
