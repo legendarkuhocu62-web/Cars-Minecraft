@@ -63,6 +63,7 @@ def main():
     gmin,gmax=V.min(axis=0),V.max(axis=0)
     origin=np.array([(xmin+xmax)/2.0,gmin[1],(gmin[2]+gmax[2])/2.0])
     scene=trimesh.Scene()
+    preview_scene=trimesh.Scene()
     report=[]
     for gid, polygons in groups.items():
         if not polygons: continue
@@ -94,6 +95,16 @@ def main():
         else:
             mesh.visual=trimesh.visual.ColorVisuals(mesh=mesh,face_colors=material(kind).baseColorFactor)
         scene.add_geometry(mesh,geom_name=name,node_name=name)
+        # Separate lightweight inspection copy. Geometry only: decimation is
+        # deliberately confined to this preview; the full GLB above stays exact.
+        preview_mesh = mesh.simplify_quadric_decimation(
+            face_count=max(250, int(len(faces) * 0.12))
+        )
+        preview_mesh.visual = trimesh.visual.ColorVisuals(
+            mesh=preview_mesh,
+            face_colors=np.tile(np.asarray(material(kind).baseColorFactor, dtype=np.uint8), (len(preview_mesh.faces), 1))
+        )
+        preview_scene.add_geometry(preview_mesh, geom_name=name, node_name=name)
         report.append({
             "group":gid,"name":name,"material_class":kind,
             "source_faces":len(polygons),"triangles":len(faces),
@@ -102,6 +113,8 @@ def main():
         })
     glb=scene.export(file_type="glb")
     (OUT/"sonata-all-76-groups.glb").write_bytes(glb)
+    preview_glb=preview_scene.export(file_type="glb")
+    (OUT/"sonata-all-76-groups-preview-lite.glb").write_bytes(preview_glb)
     result={
         "source_obj":obj,"source_group_count":len(groups),
         "exported_group_count":len(report),"total_triangles":sum(x["triangles"] for x in report),
@@ -109,6 +122,8 @@ def main():
         "scale":scale,"origin_source_units":origin.tolist(),
         "uv_complete_groups":sum(x["missing_uv_corners"]==0 for x in report),
         "groups":report,
+        "lightweight_preview_triangles":sum(len(g.faces) for g in preview_scene.geometry.values()),
+        "lightweight_preview_bytes":len(preview_glb),
         "limitations":[
             "All OBJ groups are included, but object names are not reliable semantic labels.",
             "Unclassified objects use a neutral provisional material; no logo, fascia, lamp, or panel identity is asserted.",
