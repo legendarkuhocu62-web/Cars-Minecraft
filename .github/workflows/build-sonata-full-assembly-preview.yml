@@ -1,5 +1,5 @@
 name: Build full Sonata assembly preview
-# Rebuild trigger: install Pillow for source texture processing; apply Toyo sidewall and alloy maps without scratches.
+# Rebuild trigger: fix texture-material argument for no-UV groups; rebuild complete clean Sonata materials.
 on:
   workflow_dispatch:
   push:
