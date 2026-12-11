@@ -46,6 +46,11 @@ texture_exts=(".png",".jpg",".jpeg",".tga",".bmp")
 with zipfile.ZipFile(SRC) as texture_zip:
     texture_data={n:texture_zip.read(n) for n in names if n.lower().endswith(texture_exts)}
 V=np.asarray(verts,dtype=np.float32); UV=np.asarray(uvs,dtype=np.float32)
+# Audit the actual texture-coordinate indices referenced by group 075.
+referenced_ti=[corner[1] for face in faces for corner in face if corner[1] is not None]
+unique_ti=sorted(set(referenced_ti))
+uv_audit={"group_face_corners":sum(len(face) for face in faces),"corners_with_uv_index":len(referenced_ti),"unique_uv_indices":len(unique_ti),"uv_index_min":min(unique_ti) if unique_ti else None,"uv_index_max":max(unique_ti) if unique_ti else None,"sample_indices_and_values":[{"index":i,"uv":UV[i].tolist()} for i in unique_ti[:40]],"first_uv_coordinates":UV[:20].tolist()}
+(OUT/"group075-uv-index-audit.json").write_text(json.dumps(uv_audit,indent=2),encoding="utf-8")
 # Rebuild geometry-connected components and retain each face's UV corners.
 parent={}
 def find(x):
@@ -115,6 +120,6 @@ for i,(name,im,orig) in enumerate(imgs):
     d.text((x+8,y+215),f"{orig[0]} × {orig[1]}",fill="#cbd5e1")
 sheet.save(OUT/"source-texture-candidates.jpg",quality=90)
 mtl="\n".join(mtl_text)
-summary={"obj":objname,"target_group":TARGET,"components_found":len(components),"uv_coordinate_count":len(UV),"components":report,"texture_files":[{"name":n,"size":list(Image.open(io.BytesIO(texture_data[n])).size)} for n in names if n.lower().endswith((".png",".jpg",".jpeg"))],"mtl_has_map_directives":any(line.strip().lower().startswith(("map_kd ","map_bump ","bump ","map_ks ")) for line in mtl.splitlines()),"mtl_excerpt":mtl[:5000],"warning":"UV coordinates are preserved and visualized, but texture-to-material assignment is not asserted unless the source MTL explicitly links a texture map."}
+summary={"obj":objname,"target_group":TARGET,"components_found":len(components),"uv_coordinate_count":len(UV),"components":report,"uv_index_audit":uv_audit,"texture_files":[{"name":n,"size":list(Image.open(io.BytesIO(texture_data[n])).size)} for n in names if n.lower().endswith((".png",".jpg",".jpeg"))],"mtl_has_map_directives":any(line.strip().lower().startswith(("map_kd ","map_bump ","bump ","map_ks ")) for line in mtl.splitlines()),"mtl_excerpt":mtl[:5000],"warning":"UV coordinates are preserved and visualized, but texture-to-material assignment is not asserted unless the source MTL explicitly links a texture map."}
 (OUT/"group075-uv-report.json").write_text(json.dumps(summary,indent=2),encoding="utf-8")
 print(json.dumps(summary,indent=2))
