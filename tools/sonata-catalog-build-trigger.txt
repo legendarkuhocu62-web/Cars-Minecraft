@@ -1,0 +1,1 @@
+Trigger isolated Sonata object catalog workflow.
