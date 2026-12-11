@@ -70,6 +70,21 @@ def load_source_textures(z, names):
     return {"tire_sidewall": None, "rim_diffuse": None,
             "rim_normal": None, "rim_mr": None}
 
+def save_uv_fit_preview(image, uv, faces, path):
+    if image is None or uv is None:
+        return
+    canvas=image.copy().convert("RGB")
+    draw=ImageDraw.Draw(canvas)
+    w,h=canvas.size
+    step=max(1,len(faces)//18000)
+    for face in faces[::step]:
+        pts=[]
+        for idx in face:
+            u,v=uv[int(idx)]
+            pts.append((int(np.clip(u,0,1)*(w-1)),int((1-np.clip(v,0,1))*(h-1))))
+        if len(pts)>=3: draw.line(pts+[pts[0]],fill=(255,0,0),width=1)
+    canvas.save(path,quality=90)
+
 def material(kind, textures):
     colors = {
         "body": ([205, 214, 222, 255], .18, .38),
@@ -281,7 +296,12 @@ def main():
         else:
             mesh.vertex_normals=mesh.vertex_normals
         if missing == 0:
-            mesh.visual=trimesh.visual.texture.TextureVisuals(uv=np.asarray(outuv,dtype=np.float32),material=material(kind, textures))
+            uv_array=np.asarray(outuv,dtype=np.float32)
+            if gid=="desirefx_me_029":
+                save_uv_fit_preview(textures.get("tire_sidewall"),uv_array,np.asarray(faces),OUT/"uv-fit-tire-029.png")
+            if gid=="desirefx_me_003":
+                save_uv_fit_preview(textures.get("rim_diffuse"),uv_array,np.asarray(faces),OUT/"uv-fit-rotor-003.png")
+            mesh.visual=trimesh.visual.texture.TextureVisuals(uv=uv_array,material=material(kind, textures))
         else:
             # Even a uniform-color part without source UVs must keep a glTF
             # PBR material. ColorVisuals exported these no-UV meshes with
