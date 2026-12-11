@@ -369,7 +369,12 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
             # Cut only faces inside the actual curved glazing outline.
             # Keep the roof intact: it is painted bodywork, not glazing.
             on_side=(face_centers[:,2]>1.8) if side>0 else (face_centers[:,2]<-1.8)
-            inside_outline=points_inside_polygon(face_centers[:,[0,1]],polygon)
+            # Expand only the body cut boundary slightly beyond the pane.
+            # Centroid-only triangle filtering otherwise leaves sliver faces
+            # crossing the aperture edge, visible as white saw-tooth artifacts.
+            cut_center=polygon.mean(axis=0)
+            cut_polygon=cut_center+(polygon-cut_center)*1.045
+            inside_outline=points_inside_polygon(face_centers[:,[0,1]],cut_polygon)
             remove |= on_side & inside_outline
     removed=int(remove.sum())
     if removed:
