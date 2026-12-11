@@ -17,7 +17,7 @@ KNOWN = {
     # Transparent glazing candidates identified as thin curved panes.
     "desirefx_me_051": ("side_window_frame", "window_trim"),
     "desirefx_me_053": ("front_windshield_glass_candidate", "glass"),
-    "desirefx_me_074": ("window_divider_and_frame", "window_trim"),
+    "desirefx_me_074": ("side_door_window_glazing", "glass"),
     "desirefx_me_076": ("rear_quarter_window_glazing", "glass"),
     # Four repeated brake-area hardware sets around the wheel centers.
     # Kept as separate candidate parts; no UVs on most of these groups.
@@ -296,7 +296,10 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
             tri_polys=shapely_polygons(tri2[candidates])
             hits=np.asarray(shapely_intersects(tri_polys,aperture),dtype=bool)
             remove_mask[candidates[hits]]=True
-    for side in (1,-1):
+    # Use the original source glazing meshes (groups 074/076) rather than
+    # synthesizing side panes from inferred curves. The inferred front-door
+    # lower boundary collapses near the A-pillar and mis-seats the generated glass.
+    for side in ():
         for label,top,bottom in (
             ("front",upper_front.get(side),lower_front.get(side)),
             ("rear_door",upper_rear.get(side),lower_rear.get(side)),
