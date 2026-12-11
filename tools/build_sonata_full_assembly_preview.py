@@ -57,7 +57,7 @@ KNOWN = {
 }
 def material(kind):
     colors = {
-        "body": ([175, 190, 202, 255], .78, .28),
+        "body": ([145, 158, 170, 255], .28, .42),
         "cabin": ([34, 38, 42, 255], .04, .86),
         "rim": ([180, 188, 195, 255], .88, .25),
         "tire": ([24, 26, 28, 255], 0.0, .98),
@@ -67,8 +67,8 @@ def material(kind):
         "metal_detail": ([155, 162, 168, 255], .82, .34),
         "mirror_housing": ([190, 200, 210, 255], .88, .2),
         "mirror_glass": ([85, 130, 155, 255], .88, .12),
-        "window_trim": ([58, 66, 73, 255], .12, .72),
-        "glass": ([17, 29, 39, 255], .12, .18),
+        "window_trim": ([72, 80, 88, 255], 0.0, .82),
+        "glass": ([7, 13, 19, 255], 0.0, .92),
         "unclassified": ([125, 135, 145, 255], .35, .58),
     }
     c, m, r = colors[kind]
@@ -230,7 +230,7 @@ def main():
             "Four repeated wheel-inner groups 003/009/015/021 receive a darker cast-iron rotor finish. Additional repeated wheel-area groups 004-007, 010-013, 016-019 and 022-025 receive provisional dark brake-hardware / metallic-detail finishes; exact caliper-vs-bracket sub-part identity is not proven by OBJ names.",
             "Groups 062 and 063 are paired mirror-position meshes; 063 is assigned the housing finish and 062 a provisional reflective mirror-glass finish. Their exact sub-part boundaries remain to be confirmed in the Android viewer.",
             "Groups 027, 067 and 075 are kept as painted exterior/roof panels, never glass. Group 051 contains the original paired side-window glazing meshes and is assigned the tinted glass material. Groups 053 and 076 remain rear and front windshield glazing candidates. Group 074 is dark window divider/trim.",
-            "Preview uses provisional PBR paint and opaque dark tint; original OBJ MTL has no linked texture maps, so factory paint and exact source glass textures are not recovered.",
+            "Preview uses provisional PBR paint and near-black matte opaque tint; original OBJ MTL has no linked texture maps, so factory paint and exact source glass textures are not recovered.",
             "This is a full-assembly inspection GLB, not a Minecraft addon.",
             "The original source ZIP is read-only."
         ]
