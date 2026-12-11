@@ -223,7 +223,7 @@ def main():
             # harmless placeholder UVs (no texture is sampled) and preserve
             # the full PBR baseColorFactor/metallic/roughness material.
             placeholder_uv=np.zeros((len(outv),2),dtype=np.float32)
-            mesh.visual=trimesh.visual.texture.TextureVisuals(uv=placeholder_uv,material=material(kind))
+            mesh.visual=trimesh.visual.texture.TextureVisuals(uv=placeholder_uv,material=material(kind, textures))
         scene.add_geometry(mesh,geom_name=name,node_name=name)
         # The previous mobile LOD decimated every group except 027.
         # Roof, bumpers, glass surrounds and other exterior panels are separate
