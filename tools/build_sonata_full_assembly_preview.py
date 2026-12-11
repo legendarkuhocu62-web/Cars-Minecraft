@@ -225,6 +225,7 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
     from collections import defaultdict
     from scipy.spatial import Delaunay
     from scipy.interpolate import RBFInterpolator
+    from shapely import Polygon, polygons as shapely_polygons, intersects as shapely_intersects
 
     def boundary_components(mesh):
         topo=mesh.copy()
@@ -364,14 +365,24 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
                           "bounds_max":vertices.max(0).tolist()})
             # Cut only faces inside the actual curved glazing outline.
             # Keep the roof intact: it is painted bodywork, not glazing.
-            on_side=(face_centers[:,2]>1.8) if side>0 else (face_centers[:,2]<-1.8)
-            # Expand only the body cut boundary slightly beyond the pane.
-            # Centroid-only triangle filtering otherwise leaves sliver faces
-            # crossing the aperture edge, visible as white saw-tooth artifacts.
+            # Remove every body-shell triangle that intersects the window
+            # aperture, not just triangles whose centroids fall inside it.
+            # The old centroid-only test left large portions of the body skin
+            # covering the dark panes, which made the windows look silver.
             cut_center=polygon.mean(axis=0)
-            cut_polygon=cut_center+(polygon-cut_center)*1.045
-            inside_outline=points_inside_polygon(face_centers[:,[0,1]],cut_polygon)
-            remove |= on_side & inside_outline
+            cut_polygon=cut_center+(polygon-cut_center)*1.035
+            tri3=body_mesh.vertices[body_mesh.faces]
+            tri2=tri3[:,:,:2]
+            tri_min=tri2.min(axis=1); tri_max=tri2.max(axis=1)
+            pmin=cut_polygon.min(axis=0); pmax=cut_polygon.max(axis=0)
+            side_mask=np.all(tri3[:,:,2]>1.8,axis=1) if side>0 else np.all(tri3[:,:,2]<-1.8,axis=1)
+            bbox_mask=np.all(tri_max>=pmin,axis=1)&np.all(tri_min<=pmax,axis=1)
+            candidates=np.flatnonzero(side_mask&bbox_mask)
+            if len(candidates):
+                aperture=Polygon(cut_polygon)
+                tri_polys=shapely_polygons(tri2[candidates])
+                hits=np.asarray(shapely_intersects(tri_polys,aperture),dtype=bool)
+                remove[candidates[hits]]=True
     removed=int(remove.sum())
     if removed:
         body_mesh.update_faces(~remove)
