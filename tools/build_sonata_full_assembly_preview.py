@@ -380,6 +380,7 @@ def main():
                 x=(ti%3)*cell_w; y=(ti//3)*cell_h
                 sheet.paste(thumb,(x+(cell_w-thumb.width)//2,y+8),thumb)
                 draw.text((x+10,y+cell_h-30),key,fill=(245,245,245))
+                img.save(OUT/f"source-{key}.png")
             sheet.save(OUT/"source-texture-contact-sheet.jpg",quality=92)
         V, UV, VN, groups = [], [], [], {}
         active = None
@@ -461,10 +462,10 @@ def main():
                 save_uv_fit_preview(textures.get("tire_sidewall"),uv_array,np.asarray(faces),OUT/"uv-fit-tire-029.png")
                 save_uv_fit_preview(textures.get("tire_sidewall"),uv_array,np.asarray(faces),OUT/"uv-fit-tire-sidewall-029.png",mesh.face_normals,True)
                 save_uv_fit_preview(textures.get("tire_sidewall"),uv_array,np.asarray(faces),OUT/"uv-fit-tire-sidewall-ring-029.png",mesh.face_normals,True,True)
-            if gid=="desirefx_me_028":
+            if gid=="desirefx_me_003":
                 for map_key in ("rim_diffuse","rim_bump","rim_normal","rim_specular"):
                     save_uv_fit_preview(textures.get(map_key),uv_array,np.asarray(faces),
-                                        OUT/f"uv-fit-rim-028-{map_key}.png")
+                                        OUT/f"uv-fit-rotor-003-{map_key}.png")
             mesh.visual=trimesh.visual.texture.TextureVisuals(uv=uv_array,material=material(kind, textures))
             if False and kind=="tire" and textures.get("tire_sidewall_decal") is not None:
                 face_array=np.asarray(faces,dtype=np.int64)
