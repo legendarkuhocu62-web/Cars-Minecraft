@@ -1,5 +1,5 @@
 name: Build full Sonata assembly preview
-# Rebuild trigger: restore original paired side-window glazing meshes and remove the oversized fake panes.
+# Rebuild trigger: make the automotive tint opaque and tune the metallic silver body finish.
 on:
   workflow_dispatch:
   push:
