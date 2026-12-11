@@ -281,56 +281,41 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
             xhi=min(top[:,0].max(),bottom[:,0].max())
             if xhi-xlo<1.2:
                 raise RuntimeError(f"Insufficient overlap for {label} window boundary on side {side}")
-            xs=np.linspace(xlo,xhi,320)
-            top3=np.column_stack([xs,np.interp(xs,top[:,0],top[:,1]),np.interp(xs,top[:,0],top[:,2])])
-            bot3=np.column_stack([xs,np.interp(xs,bottom[:,0],bottom[:,1]),np.interp(xs,bottom[:,0],bottom[:,2])])
-            polygon3=np.vstack([top3,bot3[::-1]])
+            from scipy.interpolate import PchipInterpolator
+            xs=np.linspace(xlo,xhi,240)
+            top_y=PchipInterpolator(top[:,0],top[:,1])(xs)
+            top_z=PchipInterpolator(top[:,0],top[:,2])(xs)
+            bot_y=PchipInterpolator(bottom[:,0],bottom[:,1])(xs)
+            bot_z=PchipInterpolator(bottom[:,0],bottom[:,2])(xs)
+            if np.any(top_y<=bot_y):
+                raise RuntimeError(f"Crossed upper/lower curves for {label} window on side {side}")
+            polygon3=np.vstack([np.column_stack([xs,top_y,top_z]),
+                                np.column_stack([xs[::-1],bot_y[::-1],bot_z[::-1]])])
             polygon=polygon3[:,:2]
-            fit_xy=polygon3[:,:2]
-            fit_z=polygon3[:,2]
-            try:
-                surface=RBFInterpolator(fit_xy,fit_z,kernel="thin_plate_spline",smoothing=5e-5,degree=1)
-            except Exception as exc:
-                raise RuntimeError(f"Could not fit {label} side glass: {exc}")
-            lo=polygon.min(0); hi=polygon.max(0); spacing=0.022
-            gx=np.linspace(lo[0],hi[0],max(3,int(np.ceil((hi[0]-lo[0])/spacing))+1))
-            gy=np.linspace(lo[1],hi[1],max(3,int(np.ceil((hi[1]-lo[1])/spacing))+1))
-            grid=np.array([(x,y) for x in gx for y in gy],dtype=np.float64)
-            inner=grid[points_inside_polygon(grid,polygon)]
-            if len(inner)<30:
-                raise RuntimeError(f"Insufficient interior points for {label} window on side {side}")
-            iz=surface(inner)
-            all_xy=np.vstack([polygon,inner])
-            all_z=np.concatenate([polygon3[:,2],iz])
-            faces=Delaunay(all_xy).simplices
-            # Keep only triangles fully inside the aperture. Centroid-only
-            # clipping produced serrated overhangs along the window frame.
-            inside_vertices=points_inside_polygon(all_xy,polygon)
-            for ei in range(len(polygon)):
-                a=polygon[ei]; b=polygon[(ei+1)%len(polygon)]; ab=b-a
-                den=float(np.dot(ab,ab))
-                if den<=1e-15: continue
-                t=np.clip(((all_xy-a)@ab)/den,0.0,1.0)
-                dist=np.linalg.norm(all_xy-(a+t[:,None]*ab),axis=1)
-                inside_vertices |= dist<1e-5
-            keep=points_inside_polygon(all_xy[faces].mean(axis=1),polygon) & np.all(inside_vertices[faces],axis=1)
-            faces=faces[keep]
-            if len(faces)<500:
-                raise RuntimeError(f"Window surface too sparse for {label} side {side}: {len(faces)} triangles")
-            vertices=np.column_stack([all_xy,all_z])
-            yc=(vertices[:,1].min()+vertices[:,1].max())/2.0
-            vertices[:,1]=yc+(vertices[:,1]-yc)*0.97
-            xc=(vertices[:,0].min()+vertices[:,0].max())/2.0
-            vertices[:,0]=xc+(vertices[:,0]-xc)*0.995
+            # Structured interpolation between the real upper and lower
+            # curves gives a smooth surface and keeps the frame edge clean.
+            rows=28
+            vertices=[]
+            for t in np.linspace(0.0,1.0,rows):
+                y=top_y*(1.0-t)+bot_y*t
+                z=top_z*(1.0-t)+bot_z*t
+                vertices.extend(np.column_stack([xs,y,z]).tolist())
+            vertices=np.asarray(vertices,dtype=np.float64)
+            faces=[]
+            for i in range(len(xs)-1):
+                for j in range(rows-1):
+                    a=i*rows+j; b=(i+1)*rows+j; c=(i+1)*rows+j+1; d=i*rows+j+1
+                    faces.append([a,d,c]); faces.append([a,c,b])
+            faces=np.asarray(faces,dtype=np.int64)
             vertices[:,2]+=side*0.40
             pane=trimesh.Trimesh(vertices=vertices,faces=faces,process=False)
-            if side<0:
+            if np.mean(pane.face_normals[:,2])*side<0:
                 pane.faces=pane.faces[:,::-1]
             pane.visual=trimesh.visual.texture.TextureVisuals(
                 uv=np.zeros((len(vertices),2),dtype=np.float32),material=material("glass",{}))
             panes.append({"mesh":pane,"name":f"{label}_side_{'left' if side>0 else 'right'}",
                           "triangles":len(faces),"boundary_samples":len(polygon3),
-                          "interior_samples":len(inner),"bounds_min":vertices.min(0).tolist(),
+                          "interior_samples":len(vertices)-len(polygon3),"bounds_min":vertices.min(0).tolist(),
                           "bounds_max":vertices.max(0).tolist()})
             facing=(face_normals[:,2]>0.12)&(face_centers[:,2]>0.5) if side>0 else (face_normals[:,2]<-0.12)&(face_centers[:,2]<-0.5)
             remove |= facing & points_inside_polygon(face_centers[:,[0,1]],polygon)
