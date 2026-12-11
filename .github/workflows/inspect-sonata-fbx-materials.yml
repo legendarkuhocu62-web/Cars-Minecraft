@@ -26,6 +26,8 @@ jobs:
             build/sonata-fbx-material-report.txt
             build/sonata-texture-uv-summary.json
             build/sonata-texture-contact-sheet.jpg
+            build/sonata-uv-inspection.gltf
+            build/sonata-uv-inspection*.bin
             build/*.jpg
           if-no-files-found: error
           retention-days: 30
