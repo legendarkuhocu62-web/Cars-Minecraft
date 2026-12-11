@@ -287,52 +287,51 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
         ):
             if top is None or bottom is None:
                 raise RuntimeError(f"Missing original {label} window boundary on side {side}")
-            xlo=max(top[:,0].min(),bottom[:,0].min())
-            xhi=min(top[:,0].max(),bottom[:,0].max())
-            if xhi-xlo<1.2:
-                raise RuntimeError(f"Insufficient overlap for {label} window boundary on side {side}")
+            x_top=np.linspace(top[:,0].min(),top[:,0].max(),320)
+            x_bottom=np.linspace(bottom[:,0].min(),bottom[:,0].max(),320)
+            if min(np.ptp(x_top),np.ptp(x_bottom))<1.2:
+                raise RuntimeError(f"Insufficient span for {label} window boundary on side {side}")
             def smooth_samples(values,window=9):
                 values=np.asarray(values,dtype=np.float64)
                 pad=window//2
                 padded=np.pad(values,(pad,pad),mode="edge")
                 return np.convolve(padded,np.ones(window)/window,mode="valid")
-            xs=np.linspace(xlo,xhi,240)
-            # The source trim loop has unevenly spaced vertices. A low-order
-            # global fit removes the repeating scallops left by piecewise
-            # interpolation while retaining the broad factory window curve.
-            def fit_curve(samples,column,window,degree=5):
+            # Fit each original edge on its own full span. Keeping separate
+            # top/bottom X coordinates preserves the factory slant of the
+            # A/B/C pillars instead of forcing vertical pane sides.
+            def fit_curve(samples,column,window,x_eval,degree=5):
                 x=samples[:,0]
                 y=smooth_samples(samples[:,column],window)
                 fit=np.polynomial.Polynomial.fit(x,y,deg=min(degree,len(x)-1))
-                return fit(xs)
-            top_y=fit_curve(top,1,31)
-            top_z=fit_curve(top,2,21)
-            bot_y=fit_curve(bottom,1,25)
-            bot_z=fit_curve(bottom,2,21)
+                return fit(x_eval)
+            top_y=fit_curve(top,1,31,x_top)
+            top_z=fit_curve(top,2,21,x_top)
+            bot_y=fit_curve(bottom,1,25,x_bottom)
+            bot_z=fit_curve(bottom,2,21,x_bottom)
             valid=top_y>bot_y+0.008
             ids=np.flatnonzero(valid)
             if len(ids)<40:
                 raise RuntimeError(f"Upper/lower curves do not enclose enough area for {label} window on side {side}")
-            # Keep only the longest continuous opening. Joining separated
-            # valid spans bridged crossed upper/lower curves and twisted glass.
             runs=np.split(ids,np.flatnonzero(np.diff(ids)>1)+1)
             run=max(runs,key=len)
             if len(run)<40:
                 raise RuntimeError(f"No continuous opening for {label} window on side {side}")
             lo_i,hi_i=int(run[0]),int(run[-1])+1
-            xs=xs[lo_i:hi_i]; top_y=top_y[lo_i:hi_i]; top_z=top_z[lo_i:hi_i]
+            x_top=x_top[lo_i:hi_i]; x_bottom=x_bottom[lo_i:hi_i]
+            top_y=top_y[lo_i:hi_i]; top_z=top_z[lo_i:hi_i]
             bot_y=bot_y[lo_i:hi_i]; bot_z=bot_z[lo_i:hi_i]
-            polygon3=np.vstack([np.column_stack([xs,top_y,top_z]),
-                                np.column_stack([xs[::-1],bot_y[::-1],bot_z[::-1]])])
+            polygon3=np.vstack([np.column_stack([x_top,top_y,top_z]),
+                                np.column_stack([x_bottom[::-1],bot_y[::-1],bot_z[::-1]])])
             polygon=polygon3[:,:2]
-            # Structured interpolation between the real upper and lower
-            # curves gives a smooth surface and keeps the frame edge clean.
+            # Structured rows interpolate both original edge curves. X is
+            # interpolated too, so the pane follows the slanted window pillars.
             rows=32
             vertices=[]
             for t in np.linspace(0.0,1.0,rows):
+                x=x_top*(1.0-t)+x_bottom*t
                 y=top_y*(1.0-t)+bot_y*t
                 z=top_z*(1.0-t)+bot_z*t
-                vertices.extend(np.column_stack([xs,y,z]).tolist())
+                vertices.extend(np.column_stack([x,y,z]).tolist())
             vertices=np.asarray(vertices,dtype=np.float64)
             faces=[]
             # Vertices are appended one complete horizontal row per t value:
