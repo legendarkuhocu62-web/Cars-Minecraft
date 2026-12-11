@@ -83,6 +83,13 @@ def main():
 
     V = np.asarray(vertices, dtype=np.float64)
     UV = np.asarray(uv_coords, dtype=np.float64)
+    # One shared transform for every part. Never center wheels/cabin/body separately:
+    # their source-space offsets define the actual vehicle assembly.
+    global_min = V.min(axis=0)
+    global_max = V.max(axis=0)
+    global_center_x = (global_min[0] + global_max[0]) / 2.0
+    global_center_z = (global_min[2] + global_max[2]) / 2.0
+    global_bottom_y = global_min[1]
     scene = trimesh.Scene()
     rows = []
     for group, polygons in groups.items():
@@ -111,11 +118,11 @@ def main():
         if not faces:
             continue
         vv = np.asarray(out_v, dtype=np.float64)
-        bounds = np.array([vv.min(axis=0), vv.max(axis=0)])
-        center = (bounds[0] + bounds[1]) / 2
-        vv[:, 0] = (vv[:, 0] - center[0]) * SCALE
-        vv[:, 1] = (vv[:, 1] - bounds[0, 1]) * SCALE
-        vv[:, 2] = (vv[:, 2] - center[2]) * SCALE
+        # Apply the same origin and scale to all meshes to preserve their relative positions.
+        vv[:, 0] = (vv[:, 0] - global_center_x) * SCALE
+        vv[:, 1] = (vv[:, 1] - global_bottom_y) * SCALE
+        vv[:, 2] = (vv[:, 2] - global_center_z) * SCALE
+        part_bounds = np.array([vv.min(axis=0), vv.max(axis=0)])
         mesh = trimesh.Trimesh(vertices=vv, faces=np.asarray(faces), process=False)
         mesh.visual = trimesh.visual.texture.TextureVisuals(
             uv=np.asarray(out_uv, dtype=np.float32),
@@ -126,6 +133,7 @@ def main():
             "source_group": group, "part": name, "material": kind,
             "source_faces": len(polygons), "export_triangles": len(faces),
             "missing_uv_corners": missing, "uv_preserved": missing == 0,
+            "world_bounds_minecraft_units": part_bounds.round(4).tolist(),
             "texture": tire_name if kind == "tire" else None,
         })
 
@@ -171,6 +179,12 @@ def main():
         "total_triangles": sum(x["export_triangles"] for x in rows),
         "uv_complete_parts": sum(x["uv_preserved"] for x in rows),
         "glb_bytes": len(glb),
+        "coordinate_transform": {
+            "shared_global_bounds_source": [global_min.tolist(), global_max.tolist()],
+            "shared_origin_source": [global_center_x, global_bottom_y, global_center_z],
+            "scale": SCALE,
+            "relative_part_positions_preserved": True
+        },
         "limitations": [
             "Toyo image is assigned to tire UVs but visual fit still requires 3D/game inspection.",
             "Body paint, rim finish and cabin finish are provisional material colors.",
