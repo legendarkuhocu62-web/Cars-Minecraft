@@ -10,6 +10,26 @@ OUT = Path("build/sonata-full-assembly")
 TARGET_LENGTH = 16.0
 KNOWN = {
     "desirefx_me_027": ("main_body_shell", "body"),
+    # Four repeated brake-area hardware sets around the wheel centers.
+    # Kept as separate candidate parts; no UVs on most of these groups.
+    "desirefx_me_004": ("brake_hardware_1a", "brake_hardware"),
+    "desirefx_me_005": ("wheel_metal_detail_1", "metal_detail"),
+    "desirefx_me_006": ("brake_hardware_1b", "brake_hardware"),
+    "desirefx_me_007": ("brake_hardware_1c", "brake_hardware"),
+    "desirefx_me_010": ("brake_hardware_2a", "brake_hardware"),
+    "desirefx_me_011": ("wheel_metal_detail_2", "metal_detail"),
+    "desirefx_me_012": ("brake_hardware_2b", "brake_hardware"),
+    "desirefx_me_013": ("brake_hardware_2c", "brake_hardware"),
+    "desirefx_me_016": ("brake_hardware_3a", "brake_hardware"),
+    "desirefx_me_017": ("wheel_metal_detail_3", "metal_detail"),
+    "desirefx_me_018": ("brake_hardware_3b", "brake_hardware"),
+    "desirefx_me_019": ("brake_hardware_3c", "brake_hardware"),
+    "desirefx_me_022": ("brake_hardware_4a", "brake_hardware"),
+    "desirefx_me_023": ("wheel_metal_detail_4", "metal_detail"),
+    "desirefx_me_024": ("brake_hardware_4b", "brake_hardware"),
+    "desirefx_me_025": ("brake_hardware_4c", "brake_hardware"),
+    # Two small mirrored parts at the side-mirror positions (no source UVs).
+    "desirefx_me_062": ("side_mirror_housings_candidate", "mirror_housing"),
     # Four matching circular wheel-inner meshes (~317.5 x 317.5 x 55.4 source
     # units). Treat as brake-rotor candidates: cast-iron steel, not body gray.
     "desirefx_me_003": ("brake_rotor_1", "brake_rotor"),
@@ -33,7 +53,10 @@ def material(kind):
         "rim": ([180, 188, 195, 255], .88, .25),
         "tire": ([24, 26, 28, 255], 0.0, .98),
         # Neutral dark cast iron rotor finish: metallic steel, moderately rough.
-        "brake_rotor": ([105, 111, 116, 255], .78, .52),
+        "brake_rotor": ([78, 82, 86, 255], .68, .68),
+        "brake_hardware": ([43, 47, 51, 255], .28, .76),
+        "metal_detail": ([155, 162, 168, 255], .82, .34),
+        "mirror_housing": ([150, 164, 174, 255], .72, .29),
         "unclassified": ([125, 135, 145, 255], .35, .58),
     }
     c, m, r = colors[kind]
@@ -149,7 +172,8 @@ def main():
         "mobile_lod_policy":{"all_groups_ratio":1.0,"method":"preserve every source triangle and vertex; preserve source vertex normals; opaque provisional PBR materials; Draco compression only; no geometric simplification","source_master_modified":False},
         "limitations":[
             "All OBJ groups are included, but object names are not reliable semantic labels.",
-            "Four repeated wheel-inner groups 003/009/015/021 receive a neutral cast-iron brake-rotor candidate material; exact rotor-vs-hub sub-part separation is not available in the source grouping.",
+            "Four repeated wheel-inner groups 003/009/015/021 receive a darker cast-iron rotor finish. Additional repeated wheel-area groups 004-007, 010-013, 016-019 and 022-025 receive provisional dark brake-hardware / metallic-detail finishes; exact caliper-vs-bracket sub-part identity is not proven by OBJ names.",
+            "Group 062 is a pair of small side-mirror-position meshes with no UVs; it receives a body-color metallic mirror-housing candidate material. A separate mirror-glass mesh has not been positively identified."
             "Preview uses opaque provisional PBR materials; original OBJ MTL has no linked texture maps, so final factory paint and glass materials still require texture recovery and part identification.",
             "This is a full-assembly inspection GLB, not a Minecraft addon.",
             "The original source ZIP is read-only."
