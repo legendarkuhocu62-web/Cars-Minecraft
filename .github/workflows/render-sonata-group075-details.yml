@@ -1,0 +1,27 @@
+name: Render Sonata group 075 component details
+on:
+  push:
+    paths:
+      - "tools/render_sonata_group075_details.py"
+      - ".github/workflows/render-sonata-group075-details.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install renderer
+        run: python -m pip install --upgrade pip numpy matplotlib
+      - name: Render isolated components
+        run: python tools/render_sonata_group075_details.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonata-group075-component-details
+          path: build/sonata-group075-detail/
+          if-no-files-found: error
+          retention-days: 14
