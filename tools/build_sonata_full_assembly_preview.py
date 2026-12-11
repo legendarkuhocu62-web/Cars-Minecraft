@@ -260,7 +260,7 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
         return np.asarray(out,dtype=np.float64)
 
     frame_comps=boundary_components(frame_mesh)
-    lower_front={}; upper_front={}; upper_rear={}
+    lower_front={}; upper_front={}; upper_rear={}; lower_rear={}
     for pts in frame_comps:
         size=pts.max(0)-pts.min(0); center=pts.mean(0)
         if abs(center[2])<1.8: continue
@@ -271,18 +271,11 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
             upper_front[side]=curve_samples(pts,"top")
         elif size[0]>2.0 and 0.18<size[1]<0.42 and 0.8<center[0]<3.0:
             upper_rear[side]=curve_samples(pts,"top")
-
-    body_comps=boundary_components(body_mesh)
-    lower_rear={}
-    for pts in body_comps:
-        size=pts.max(0)-pts.min(0); center=pts.mean(0)
-        if not (3.0<size[0]<4.5 and size[1]>2.0 and 0.25<size[2]<0.65):
-            continue
-        side=1 if center[2]>0 else -1
-        if center[0]>0:
-            q=pts[(pts[:,1]>3.0)&(pts[:,0]>0.5)&(pts[:,0]<3.7)]
-            if len(q)>20:
-                lower_rear[side]=curve_samples(q,"top")
+        elif size[0]>2.8 and 0.10<size[1]<0.25 and 1.0<center[0]<3.2 and center[1]<3.6:
+            # The rear-door lower edge is in the original frame mesh too.
+            # Do not estimate it from the body shell: that selected unrelated
+            # roof/body contours and made the previous rear panes malformed.
+            lower_rear[side]=curve_samples(pts,"bottom")
 
     panes=[]; remove=np.zeros(len(body_mesh.faces),dtype=bool)
     face_centers=body_mesh.vertices[body_mesh.faces].mean(axis=1)
