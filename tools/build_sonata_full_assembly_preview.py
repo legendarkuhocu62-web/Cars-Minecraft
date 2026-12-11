@@ -119,7 +119,7 @@ def material(kind, textures):
         "mirror_housing": ([185, 195, 205, 255], .48, .32),
         "mirror_glass": ([35, 48, 58, 255], .12, .16),
         "window_trim": ([72, 80, 88, 255], 0.0, .82),
-        "glass": ([28, 52, 68, 170], .12, .18),
+        "glass": ([48, 73, 91, 140], .12, .18),
         "unclassified": ([92, 101, 110, 255], .18, .62),
     }
     if kind == "tire_sidewall":
@@ -418,7 +418,7 @@ def main():
                         "specular.jpg":"unverified radial reflection map; excluded",
                         },
             "body_paint":"Clean brighter metallic-silver PBR material only; archive contains no verified factory body-paint image."
-        },"mobile_lod_profile":"100% source geometry for every OBJ group; no mesh decimation; four side-glass panes reconstructed from exact closed loops of original window-frame group 051; dark opaque glazing and silver PBR body paint; Draco compression in CI",
+        },"mobile_lod_profile":"100% source geometry for every OBJ group; no mesh decimation; four side-glass panes fitted to original window-frame loops; tinted BLEND glazing; clean silver PBR paint; masked tire-sidewall lettering; Draco compression in CI",
         "exported_group_count":len(report),"generated_side_glazing":generated_side_glazing,"total_triangles":sum(x["triangles"] for x in report)+sum(x["triangles"] for x in generated_side_glazing),
         "body_length_source_units":float(xmax-xmin),"target_body_length":TARGET_LENGTH,
         "scale":scale,"origin_source_units":origin.tolist(),
