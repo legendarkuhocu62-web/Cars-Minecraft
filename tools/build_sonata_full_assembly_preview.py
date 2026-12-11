@@ -10,6 +10,11 @@ OUT = Path("build/sonata-full-assembly")
 TARGET_LENGTH = 16.0
 KNOWN = {
     "desirefx_me_027": ("main_body_shell", "body"),
+    # Roof is a separate large exterior panel. Keep it painted, never glass.
+    "desirefx_me_075": ("roof_panel", "body"),
+    # Transparent glazing candidates identified as thin curved panes.
+    "desirefx_me_074": ("side_window_glazing_candidate", "glass"),
+    "desirefx_me_076": ("windshield_glazing_candidate", "glass"),
     # Four repeated brake-area hardware sets around the wheel centers.
     # Kept as separate candidate parts; no UVs on most of these groups.
     "desirefx_me_004": ("brake_hardware_1a", "brake_hardware"),
@@ -57,6 +62,7 @@ def material(kind):
         "brake_hardware": ([43, 47, 51, 255], .28, .76),
         "metal_detail": ([155, 162, 168, 255], .82, .34),
         "mirror_housing": ([150, 164, 174, 255], .72, .29),
+        "glass": ([42, 67, 82, 205], .18, .12),
         "unclassified": ([125, 135, 145, 255], .35, .58),
     }
     c, m, r = colors[kind]
@@ -180,7 +186,8 @@ def main():
         "limitations":[
             "All OBJ groups are included, but object names are not reliable semantic labels.",
             "Four repeated wheel-inner groups 003/009/015/021 receive a darker cast-iron rotor finish. Additional repeated wheel-area groups 004-007, 010-013, 016-019 and 022-025 receive provisional dark brake-hardware / metallic-detail finishes; exact caliper-vs-bracket sub-part identity is not proven by OBJ names.",
-            "Group 062 is a pair of small side-mirror-position meshes with no UVs; it receives a body-color metallic mirror-housing candidate material. A separate mirror-glass mesh has not been positively identified."
+            "Group 062 is a pair of small side-mirror-position meshes with no UVs; it receives a body-color metallic mirror-housing candidate material. A separate mirror-glass mesh has not been positively identified.",
+            "Group 075 is explicitly retained as the painted roof panel, not glass. Groups 074 and 076 receive a translucent tinted-glazing candidate material based on their thin pane-like geometry; exact windshield/side-window assignment still needs visual confirmation."
             "Preview uses opaque provisional PBR materials; original OBJ MTL has no linked texture maps, so final factory paint and glass materials still require texture recovery and part identification.",
             "This is a full-assembly inspection GLB, not a Minecraft addon.",
             "The original source ZIP is read-only."
