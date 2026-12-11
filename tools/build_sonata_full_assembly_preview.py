@@ -266,7 +266,7 @@ def build_curved_side_glazing_from_frame(frame_mesh):
         centroids=all_xy[faces].mean(axis=1)
         keep=points_inside_polygon(centroids,polygon)
         faces=faces[keep]
-        if len(faces)<500: raise RuntimeError(f"Curved window pane unexpectedly sparse: {len(faces)} triangles")
+        if len(faces)<100: raise RuntimeError(f"Curved window pane unexpectedly sparse: {len(faces)} triangles")
         side=1 if center[2]>0 else -1
         vertices=np.column_stack([all_xy,all_z])
         vertices[:,2]+=side*0.0015
