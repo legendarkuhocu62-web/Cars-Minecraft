@@ -1,0 +1,27 @@
+name: Diagnose Sonata roof and glass groups
+on:
+  push:
+    paths:
+      - "tools/diagnose_sonata_roof_glass.py"
+      - ".github/workflows/diagnose-sonata-roof-glass.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install renderer
+        run: python -m pip install --upgrade pip numpy matplotlib
+      - name: Render source object groups
+        run: python tools/diagnose_sonata_roof_glass.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonata-roof-glass-group-diagnostics
+          path: build/sonata-group-diagnostics/
+          if-no-files-found: error
+          retention-days: 14
