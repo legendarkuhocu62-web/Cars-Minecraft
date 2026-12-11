@@ -16,7 +16,7 @@ KNOWN = {
     "desirefx_me_075": ("roof_panel", "body"),
     # Transparent glazing candidates identified as thin curved panes.
     "desirefx_me_051": ("side_window_frame", "window_trim"),
-    "desirefx_me_053": ("front_windshield_glass_candidate", "glass"),
+    "desirefx_me_053": ("windshield_wiper_details", "window_trim"),
     "desirefx_me_074": ("window_divider_and_frame", "window_trim"),
     "desirefx_me_076": ("rear_quarter_window_glazing", "glass"),
     # Four repeated brake-area hardware sets around the wheel centers.
