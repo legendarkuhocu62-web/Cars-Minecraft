@@ -1,5 +1,5 @@
 name: Build full Sonata assembly preview
-# Rebuild trigger: fix generated glazing report metadata and rebuild the side-window pane GLB.
+# Rebuild trigger: restore original paired side-window glazing meshes and remove the oversized fake panes.
 on:
   workflow_dispatch:
   push:
