@@ -1,0 +1,26 @@
+name: Inspect Sonata cabin candidates
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "tools/inspect_sonata_cabin_candidates.py"
+      - ".github/workflows/inspect-sonata-cabin-candidates.yml"
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install plotting tools
+        run: python -m pip install numpy matplotlib
+      - name: Render cabin candidates
+        run: python tools/inspect_sonata_cabin_candidates.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonata-cabin-candidates
+          path: |
+            build/sonata-cabin-candidates.png
+            build/sonata-cabin-candidates.txt
+          if-no-files-found: error
