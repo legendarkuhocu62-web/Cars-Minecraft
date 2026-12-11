@@ -1,0 +1,25 @@
+name: Inspect Sonata group 075 UV and texture candidates
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "tools/inspect_sonata_group075_uv.py"
+      - ".github/workflows/inspect-sonata-group075-uv.yml"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect UV islands and texture candidates
+        run: python3 tools/inspect_sonata_group075_uv.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonata-group075-uv-texture-inspection
+          path: |
+            build/sonata-group075-uv/group075-uv-islands.png
+            build/sonata-group075-uv/source-texture-candidates.jpg
+            build/sonata-group075-uv/group075-uv-report.json
+          if-no-files-found: error
+          retention-days: 30
