@@ -226,6 +226,7 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh, sou
     from scipy.spatial import Delaunay, ConvexHull
     from scipy.interpolate import RBFInterpolator
     from shapely import Polygon, polygons as shapely_polygons, intersects as shapely_intersects
+    remove = np.zeros(len(body_mesh.faces), dtype=bool)
 
     # Cut the body shell using the actual source glazing surfaces (groups 074/076).
     # Their boundary loops define the opening; no guessed rectangles or roof cuts.
@@ -285,7 +286,7 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh, sou
                 tri_polys = shapely_polygons(tri2[candidates])
                 hits = np.asarray(shapely_intersects(tri_polys, aperture), dtype=bool)
                 source_side_cut_faces += int(hits.sum())
-                body_mesh._source_side_remove_mask[candidates[hits]] = True
+                remove[candidates[hits]] = True
 
 
     def boundary_components(mesh):
@@ -340,9 +341,7 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh, sou
             lower_rear[side]=curve_samples(pts,"bottom")
 
     panes=[]
-    remove=np.zeros(len(body_mesh.faces),dtype=bool)
-    # Merge source-side pane cuts into the same body-face removal mask.
-    body_mesh._source_side_remove_mask = remove
+    # Source side-pane and windshield cuts share this body-face removal mask.
     remove_roof=np.zeros(len(roof_mesh.faces),dtype=bool)
 
     def mark_aperture_intersections(mesh,remove_mask,side,cut_polygon):
