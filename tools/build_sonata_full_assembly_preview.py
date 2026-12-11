@@ -366,12 +366,16 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
                           "minimum_vertical_gap":float(np.min(top_y-bot_y)),
                           "bounds_min":vertices.min(0).tolist(),
                           "bounds_max":vertices.max(0).tolist()})
-            # Cut every main-shell triangle whose centroid lies inside the
-            # window aperture on this side. Filtering by face-normal angle
-            # left slanted triangles behind the pane, which showed through
-            # as bright jagged strips in the viewer.
-            on_side=(face_centers[:,2]>0.5) if side>0 else (face_centers[:,2]<-0.5)
-            remove |= on_side & points_inside_polygon(face_centers[:,[0,1]],polygon)
+            # Remove the main-shell skin within the measured pane bounds.
+            # The side shell is a closed surface with many slanted triangles;
+            # polygon-centroid filtering alone missed most overlapping faces.
+            pane_lo=vertices.min(axis=0); pane_hi=vertices.max(axis=0)
+            inside_box=((face_centers[:,0]>=pane_lo[0]-0.008)&
+                        (face_centers[:,0]<=pane_hi[0]+0.008)&
+                        (face_centers[:,1]>=pane_lo[1]-0.008)&
+                        (face_centers[:,1]<=pane_hi[1]+0.008))
+            on_side=(face_centers[:,2]>1.8) if side>0 else (face_centers[:,2]<-1.8)
+            remove |= on_side & inside_box
     removed=int(remove.sum())
     if removed:
         body_mesh.update_faces(~remove)
