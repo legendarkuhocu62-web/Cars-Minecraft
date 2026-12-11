@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "tools/inspect_sonata_fbx_materials.py"
+      - "tools/restore_sonata_key_uvs.py"
       - ".github/workflows/inspect-sonata-fbx-materials.yml"
 permissions:
   contents: read
