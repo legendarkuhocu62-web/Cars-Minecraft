@@ -287,10 +287,14 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
         ):
             if top is None or bottom is None:
                 raise RuntimeError(f"Missing original {label} window boundary on side {side}")
-            x_top=np.linspace(top[:,0].min(),top[:,0].max(),320)
-            x_bottom=np.linspace(bottom[:,0].min(),bottom[:,0].max(),320)
-            if min(np.ptp(x_top),np.ptp(x_bottom))<1.2:
-                raise RuntimeError(f"Insufficient span for {label} window boundary on side {side}")
+            # Both source boundaries have different X extents. Evaluate
+            # them on the same overlapping X interval; pairing equal array
+            # indices from different intervals shears and overlaps the panes.
+            x_lo=max(float(top[:,0].min()),float(bottom[:,0].min()))
+            x_hi=min(float(top[:,0].max()),float(bottom[:,0].max()))
+            if x_hi-x_lo<1.2:
+                raise RuntimeError(f"Insufficient common span for {label} window boundary on side {side}")
+            x_common=np.linspace(x_lo,x_hi,320)
             def smooth_samples(values,window=9):
                 values=np.asarray(values,dtype=np.float64)
                 pad=window//2
@@ -304,10 +308,10 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
                 y=smooth_samples(samples[:,column],window)
                 fit=np.polynomial.Polynomial.fit(x,y,deg=min(degree,len(x)-1))
                 return fit(x_eval)
-            top_y=fit_curve(top,1,31,x_top)
-            top_z=fit_curve(top,2,21,x_top)
-            bot_y=fit_curve(bottom,1,25,x_bottom)
-            bot_z=fit_curve(bottom,2,21,x_bottom)
+            top_y=fit_curve(top,1,31,x_common)
+            top_z=fit_curve(top,2,21,x_common)
+            bot_y=fit_curve(bottom,1,25,x_common)
+            bot_z=fit_curve(bottom,2,21,x_common)
             valid=top_y>bot_y+0.008
             ids=np.flatnonzero(valid)
             if len(ids)<40:
@@ -317,18 +321,18 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
             if len(run)<40:
                 raise RuntimeError(f"No continuous opening for {label} window on side {side}")
             lo_i,hi_i=int(run[0]),int(run[-1])+1
-            x_top=x_top[lo_i:hi_i]; x_bottom=x_bottom[lo_i:hi_i]
+            x_common=x_common[lo_i:hi_i]
             top_y=top_y[lo_i:hi_i]; top_z=top_z[lo_i:hi_i]
             bot_y=bot_y[lo_i:hi_i]; bot_z=bot_z[lo_i:hi_i]
-            polygon3=np.vstack([np.column_stack([x_top,top_y,top_z]),
-                                np.column_stack([x_bottom[::-1],bot_y[::-1],bot_z[::-1]])])
+            polygon3=np.vstack([np.column_stack([x_common,top_y,top_z]),
+                                np.column_stack([x_common[::-1],bot_y[::-1],bot_z[::-1]])])
             polygon=polygon3[:,:2]
             # Structured rows interpolate both original edge curves. X is
             # interpolated too, so the pane follows the slanted window pillars.
             rows=32
             vertices=[]
             for t in np.linspace(0.0,1.0,rows):
-                x=x_top*(1.0-t)+x_bottom*t
+                x=x_common
                 y=top_y*(1.0-t)+bot_y*t
                 z=top_z*(1.0-t)+bot_z*t
                 vertices.extend(np.column_stack([x,y,z]).tolist())
