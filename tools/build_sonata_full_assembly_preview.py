@@ -234,11 +234,14 @@ def build_curved_side_glazing_from_frame(frame_mesh):
             loop.append(nxt); prev,cur=cur,nxt
         if len(loop)!=len(comp): continue
         boundary3d=topo.vertices[np.asarray(loop,dtype=np.int64)].copy()
-        polygon=boundary3d[:,[0,1]]
         lo=boundary3d.min(0); hi=boundary3d.max(0); size=hi-lo; center=(lo+hi)/2
         if size[0]<1.0 or size[1]<0.6 or size[2]>0.8 or abs(center[2])<1.8: continue
-        # Interpolate z over the actual 3D boundary; this keeps the pane curved
-        # instead of filling the aperture with a flat convex-hull plate.
+        # The frame ribbon boundary is slightly irregular; use its ordered
+        # convex-hull rim as the aperture perimeter, while fitting curvature
+        # from the original 3D boundary samples.
+        hull=ConvexHull(boundary3d[:,[0,1]])
+        boundary3d=boundary3d[hull.vertices]
+        polygon=boundary3d[:,[0,1]]
         xy_unique, unique_idx=np.unique(np.round(polygon,6),axis=0,return_index=True)
         z_unique=boundary3d[unique_idx,2]
         if len(xy_unique)<20: continue
@@ -246,7 +249,7 @@ def build_curved_side_glazing_from_frame(frame_mesh):
             surface=RBFInterpolator(xy_unique,z_unique,kernel="thin_plate_spline",smoothing=1e-6,degree=1)
         except Exception as exc:
             raise RuntimeError(f"Could not fit curved side glazing surface: {exc}")
-        spacing=0.045
+        spacing=0.035
         nx=max(3,int(np.ceil(size[0]/spacing))+1)
         ny=max(3,int(np.ceil(size[1]/spacing))+1)
         gx=np.linspace(lo[0],hi[0],nx)
@@ -266,7 +269,7 @@ def build_curved_side_glazing_from_frame(frame_mesh):
         centroids=all_xy[faces].mean(axis=1)
         keep=points_inside_polygon(centroids,polygon)
         faces=faces[keep]
-        if len(faces)<100: raise RuntimeError(f"Curved window pane unexpectedly sparse: {len(faces)} triangles")
+        if len(faces)<300: raise RuntimeError(f"Curved window pane unexpectedly sparse: {len(faces)} triangles")
         side=1 if center[2]>0 else -1
         vertices=np.column_stack([all_xy,all_z])
         vertices[:,2]+=side*0.0015
