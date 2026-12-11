@@ -46,7 +46,7 @@ def main():
             ax.set_xlim(center[0]-extent/2,center[0]+extent/2)
             ax.set_ylim(center[1]-extent/2,center[1]+extent/2)
             ax.set_zlim(center[2]-extent/2,center[2]+extent/2)
-            ax.set_box_aspect((1,1,1)); ax.view_init(elev=90 if label=="top" else (0 if label=="side" else 0),azim=-90 if label=="side" else (-90 if label=="top" else 0))
+            ax.set_box_aspect((1,1,1)); ax.view_init(elev=90 if label=="side" else 0,azim=-90 if label in ("side","top") else 0)
             ax.set_axis_off(); ax.set_title(label.upper(),fontsize=11)
         fig.suptitle(f"{name} — original source triangles ({len(tris_idx):,} triangles)",fontsize=13)
         fig.tight_layout()
