@@ -282,7 +282,7 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
             if xhi-xlo<1.2:
                 raise RuntimeError(f"Insufficient overlap for {label} window boundary on side {side}")
             from scipy.interpolate import PchipInterpolator
-            xs=np.linspace(xlo,xhi,240)
+            xs=np.linspace(xlo,xhi,320)
             top_y=PchipInterpolator(top[:,0],top[:,1])(xs)
             top_z=PchipInterpolator(top[:,0],top[:,2])(xs)
             bot_y=PchipInterpolator(bottom[:,0],bottom[:,1])(xs)
@@ -299,7 +299,7 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
             polygon=polygon3[:,:2]
             # Structured interpolation between the real upper and lower
             # curves gives a smooth surface and keeps the frame edge clean.
-            rows=28
+            rows=48
             vertices=[]
             for t in np.linspace(0.0,1.0,rows):
                 y=top_y*(1.0-t)+bot_y*t
@@ -316,6 +316,9 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh):
             pane=trimesh.Trimesh(vertices=vertices,faces=faces,process=False)
             if np.mean(pane.face_normals[:,2])*side<0:
                 pane.faces=pane.faces[:,::-1]
+            # Export averaged vertex normals so the curved glass shades as one
+            # continuous pane rather than showing horizontal faceting bands.
+            pane.vertex_normals=pane.vertex_normals.copy()
             pane.visual=trimesh.visual.texture.TextureVisuals(
                 uv=np.zeros((len(vertices),2),dtype=np.float32),material=material("glass",{}))
             panes.append({"mesh":pane,"name":f"{label}_side_{'left' if side>0 else 'right'}",
