@@ -1,5 +1,5 @@
 name: Build full Sonata assembly preview
-# Rebuild trigger: body, roof, glazing transparency export correction.
+# Rebuild trigger: corrected side-window surfaces, rear glass, mirror parts and visible silver body finish.
 on:
   workflow_dispatch:
   push:
