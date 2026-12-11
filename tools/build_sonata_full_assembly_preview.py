@@ -4,6 +4,7 @@ import json, zipfile, struct
 from pathlib import Path
 import numpy as np
 import trimesh
+from scipy.spatial import ConvexHull
 
 SRC = Path("source/Hyundai Sonata 2024 (1).zip")
 OUT = Path("build/sonata-full-assembly")
@@ -14,7 +15,7 @@ KNOWN = {
     # Roof is a separate large exterior panel. Keep it painted, never glass.
     "desirefx_me_075": ("roof_panel", "body"),
     # Transparent glazing candidates identified as thin curved panes.
-    "desirefx_me_051": ("side_window_glass", "glass"),
+    "desirefx_me_051": ("side_window_frame", "window_trim"),
     "desirefx_me_053": ("rear_windshield_glass", "glass"),
     "desirefx_me_074": ("window_divider_and_frame", "window_trim"),
     "desirefx_me_076": ("windshield_glazing_candidate", "glass"),
@@ -146,6 +147,7 @@ def main():
     scene=trimesh.Scene()
     preview_scene=trimesh.Scene()
     report=[]
+    window_frame_vertices = None
     for gid, polygons in groups.items():
         if not polygons: continue
         lookup={}; outv=[]; outuv=[]; outvn=[]; faces=[]; missing=0; missing_normals=0; invalid=0
@@ -170,6 +172,8 @@ def main():
                 for j in range(1,len(ids)-1): faces.append([ids[0],ids[j],ids[j+1]])
         if not faces: continue
         vv=(np.asarray(outv)-origin)*scale
+        if gid == "desirefx_me_051":
+            window_frame_vertices = vv.copy()
         # Vehicle stands on Y=0, preserve every object's offset in the same frame.
         kind=KNOWN.get(gid,("","unclassified"))[1]
         name=KNOWN.get(gid,(gid,kind))[0]
@@ -210,6 +214,66 @@ def main():
             "missing_uv_corners":missing,"missing_normal_corners":missing_normals,"invalid_vertices":invalid,
             "bounds":np.array([vv.min(axis=0),vv.max(axis=0)]).round(5).tolist()
         })
+    # Group 051 contains window surrounds but no filled glass panes.
+    # Build gently curved side-glazing surfaces from those actual frame contours.
+    if window_frame_vertices is None:
+        raise RuntimeError("Side-window frame group 051 was not exported")
+    for sign, side_name in ((1, "right"), (-1, "left")):
+        mask = (
+            (window_frame_vertices[:, 2] * sign > 2.0) &
+            (window_frame_vertices[:, 0] > -3.2) &
+            (window_frame_vertices[:, 0] < 4.7) &
+            (window_frame_vertices[:, 1] > 3.0) &
+            (window_frame_vertices[:, 1] < 4.6)
+        )
+        frame_points = window_frame_vertices[mask]
+        if len(frame_points) < 20:
+            raise RuntimeError(f"Insufficient side-window frame points on {side_name}")
+        xy = frame_points[:, :2]
+        hull = ConvexHull(xy)
+        boundary = xy[hull.vertices]
+        z_samples = frame_points[:, 2] * sign
+        x_samples, y_samples = xy[:, 0], xy[:, 1]
+        design = np.column_stack([
+            np.ones(len(xy)), x_samples, y_samples,
+            x_samples * x_samples, x_samples * y_samples, y_samples * y_samples
+        ])
+        coefficients = np.linalg.lstsq(design, z_samples, rcond=None)[0]
+        center = boundary.mean(axis=0)
+        pane_xy = np.vstack([boundary, center])
+        px, py = pane_xy[:, 0], pane_xy[:, 1]
+        pane_z = (
+            coefficients[0] + coefficients[1] * px + coefficients[2] * py +
+            coefficients[3] * px * px + coefficients[4] * px * py +
+            coefficients[5] * py * py
+        ) * sign + sign * 0.004
+        pane_vertices = np.column_stack([pane_xy, pane_z])
+        center_index = len(boundary)
+        pane_faces = []
+        for i in range(len(boundary)):
+            tri = [center_index, i, (i + 1) % len(boundary)]
+            if sign < 0:
+                tri = [center_index, (i + 1) % len(boundary), i]
+            pane_faces.append(tri)
+        pane = trimesh.Trimesh(
+            vertices=pane_vertices, faces=np.asarray(pane_faces), process=False
+        )
+        pane.visual = trimesh.visual.texture.TextureVisuals(
+            uv=np.zeros((len(pane_vertices), 2), dtype=np.float32),
+            material=material("glass")
+        )
+        pane_name = f"generated_side_glass_{side_name}"
+        scene.add_geometry(pane, geom_name=pane_name, node_name=pane_name)
+        preview_scene.add_geometry(pane.copy(), geom_name=pane_name, node_name=pane_name)
+        report.append({
+            "group": f"generated_side_glazing_{side_name}",
+            "name": pane_name,
+            "material_class": "glass",
+            "source_faces": 0,
+            "triangles": len(pane_faces),
+            "generated_from": "group 051 window-frame contour",
+            "bounds": np.array([pane.vertices.min(axis=0), pane.vertices.max(axis=0)]).round(5).tolist()
+        })
     glb=patch_glb_glass_alpha(scene.export(file_type="glb"))
     (OUT/"sonata-all-76-groups.glb").write_bytes(glb)
     preview_glb=patch_glb_glass_alpha(preview_scene.export(file_type="glb"))
@@ -229,7 +293,7 @@ def main():
             "All OBJ groups are included, but object names are not reliable semantic labels.",
             "Four repeated wheel-inner groups 003/009/015/021 receive a darker cast-iron rotor finish. Additional repeated wheel-area groups 004-007, 010-013, 016-019 and 022-025 receive provisional dark brake-hardware / metallic-detail finishes; exact caliper-vs-bracket sub-part identity is not proven by OBJ names.",
             "Groups 062 and 063 are paired mirror-position meshes; 063 is assigned the housing finish and 062 a provisional reflective mirror-glass finish. Their exact sub-part boundaries remain to be confirmed in the Android viewer.",
-            "Groups 027, 067 and 075 are kept as painted exterior/roof panels, never glass. Group 051 is the main side-window glass surface, 053 is the rear windshield, and 076 is the front windshield. Group 074 is treated as dark window divider/trim, not as the main glazing.",
+            "Groups 027, 067 and 075 are kept as painted exterior/roof panels, never glass. Group 051 contains side-window surrounds; two curved glass panes are generated from its frame contours. Groups 053 and 076 remain rear and front windshield glazing candidates. Group 074 is dark window divider/trim.",
             "Preview uses provisional PBR paint and tint; original OBJ MTL has no linked texture maps, so factory paint and exact source glass textures are not recovered.",
             "This is a full-assembly inspection GLB, not a Minecraft addon.",
             "The original source ZIP is read-only."
