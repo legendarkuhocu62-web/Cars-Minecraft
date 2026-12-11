@@ -84,9 +84,11 @@ def main():
         lo=V2.min(axis=0); hi=V2.max(axis=0); center=(lo+hi)/2; extent=max(float((hi-lo).max()),1e-5)
         ax.set_xlim(center[0]-extent/2,center[0]+extent/2); ax.set_ylim(center[1]-extent/2,center[1]+extent/2); ax.set_zlim(center[2]-extent/2,center[2]+extent/2)
         ax.set_box_aspect((1,1,1))
-        if label=="SIDE": ax.view_init(elev=0,azim=-90)
-        elif label=="FRONT": ax.view_init(elev=0,azim=0)
-        else: ax.view_init(elev=90,azim=-90)
+        # OBJ vertical is Y, width is Z, length is X; Matplotlib's vertical
+        # plotting axis is Z, so camera angles are remapped.
+        if label=="SIDE": ax.view_init(elev=90,azim=-90)   # look along vehicle width Z
+        elif label=="FRONT": ax.view_init(elev=0,azim=0)   # look along vehicle length X
+        else: ax.view_init(elev=0,azim=-90)                # look along vehicle height Y
         ax.set_axis_off(); ax.set_title(f"Original body + candidate glass / {label}",fontsize=14)
         fig.tight_layout(); fig.savefig(os.path.join(out,f"glass-overlay-{label.lower()}.png"),dpi=160); plt.close(fig)
     print("Rendered body/glazing overlays to validate candidate surfaces.")
