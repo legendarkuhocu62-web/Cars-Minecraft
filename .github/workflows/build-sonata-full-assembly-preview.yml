@@ -1,5 +1,5 @@
 name: Build full Sonata assembly preview
-# Rebuild trigger: corrected side-window surfaces, rear glass, mirror parts and visible silver body finish.
+# Rebuild trigger: higher-contrast silver paint and darker translucent side-window tint.
 on:
   workflow_dispatch:
   push:
