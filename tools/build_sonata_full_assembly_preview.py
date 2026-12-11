@@ -18,7 +18,7 @@ KNOWN = {
     "desirefx_me_051": ("side_window_frame", "window_trim"),
     "desirefx_me_053": ("front_windshield_glass_candidate", "glass"),
     "desirefx_me_074": ("side_door_window_glazing", "glass"),
-    "desirefx_me_076": ("rear_windshield_glazing", "glass"),
+    "desirefx_me_076": ("rear_quarter_window_glazing", "glass"),
     # Four repeated brake-area hardware sets around the wheel centers.
     # Kept as separate candidate parts; no UVs on most of these groups.
     "desirefx_me_004": ("brake_hardware_1a", "brake_hardware"),
@@ -203,14 +203,19 @@ def points_inside_polygon(points, polygon):
         inside ^= ((y1>y)!=(y2>y)) & (x < (x2-x1)*(y-y1)/(y2-y1+1e-20)+x1)
     return inside
 
-def build_side_glazing_from_frame(body_mesh, frame_mesh):
+def extract_side_glazing_from_body(body_mesh, frame_mesh):
+    """Move the original curved body-shell triangles inside the four source window loops to a glass material."""
     from collections import defaultdict
-    from scipy.spatial import Delaunay, ConvexHull
-    topo=frame_mesh.copy(); topo.merge_vertices(digits_vertex=5)
-    edges=np.sort(topo.edges,axis=1); unique,counts=np.unique(edges,axis=0,return_counts=True)
-    boundary=unique[counts==1]; adj=defaultdict(set)
-    for a,b in boundary: adj[int(a)].add(int(b)); adj[int(b)].add(int(a))
-    seen=set(); panes=[]
+    from scipy.spatial import ConvexHull
+    topo=frame_mesh.copy()
+    topo.merge_vertices(digits_vertex=5)
+    edges=np.sort(topo.edges,axis=1)
+    unique,counts=np.unique(edges,axis=0,return_counts=True)
+    boundary=unique[counts==1]
+    adj=defaultdict(set)
+    for a,b in boundary:
+        adj[int(a)].add(int(b)); adj[int(b)].add(int(a))
+    seen=set(); polygons=[]
     for start in adj:
         if start in seen: continue
         stack=[start]; comp=set()
@@ -230,32 +235,43 @@ def build_side_glazing_from_frame(body_mesh, frame_mesh):
         pts=topo.vertices[np.asarray(loop,dtype=np.int64)]
         lo=pts.min(0); hi=pts.max(0); size=hi-lo; center=(lo+hi)/2
         if size[0]<1.0 or size[1]<0.6 or size[2]>0.8 or abs(center[2])<1.8: continue
-        # The source loop follows a narrow frame ribbon; its convex hull
-        # encloses the clear glass aperture.
         try:
             hull=ConvexHull(pts[:,[0,1]])
-            hull_ids=hull.vertices
-            pv=pts[hull_ids].copy()
-        except Exception: continue
-        polygon=pv[:,[0,1]]
-        try: delaunay=Delaunay(polygon)
-        except Exception: continue
-        faces=delaunay.simplices.tolist()
-        if not faces: continue
-        side=1 if center[2]>0 else -1
-        pv[:,2]+=side*0.004
-        pane=trimesh.Trimesh(vertices=pv,faces=np.asarray(faces),process=False)
-        pane.visual=trimesh.visual.texture.TextureVisuals(uv=np.zeros((len(pv),2),dtype=np.float32),material=material("glass",{}))
-        panes.append({"mesh":pane,"polygon":polygon,"side":side,"bounds_min":lo.tolist(),"bounds_max":hi.tolist(),"boundary_vertices":len(loop),"hull_vertices":len(pv),"triangles":len(faces)})
-    if len(panes)!=4: raise RuntimeError(f"Expected four side-window loops in group 051, found {len(panes)}")
-    tri=body_mesh.vertices[body_mesh.faces]; centers=tri.mean(axis=1); normals=body_mesh.face_normals
+            polygon=pts[hull.vertices][:,[0,1]].copy()
+        except Exception:
+            continue
+        polygons.append({"polygon":polygon,"side":1 if center[2]>0 else -1,
+                         "bounds_min":lo.tolist(),"bounds_max":hi.tolist(),
+                         "boundary_vertices":len(loop)})
+    if len(polygons)!=4:
+        raise RuntimeError(f"Expected four original side-window loops, found {len(polygons)}")
+    tri=body_mesh.vertices[body_mesh.faces]
+    centers=tri.mean(axis=1)
+    normals=body_mesh.face_normals
     remove=np.zeros(len(body_mesh.faces),dtype=bool)
-    for pane in panes:
-        facing=(normals[:,2]>0.12)&(centers[:,2]>0.5) if pane["side"]>0 else (normals[:,2]<-0.12)&(centers[:,2]<-0.5)
-        remove |= facing & points_inside_polygon(centers[:,[0,1]],pane["polygon"])
-    removed=int(remove.sum()); body_mesh.update_faces(~remove); body_mesh.remove_unreferenced_vertices()
-    for pane in panes: pane["removed_body_faces"]=removed
-    return panes
+    for item in polygons:
+        if item["side"]>0:
+            facing=(normals[:,2]>0.12)&(centers[:,2]>0.5)
+        else:
+            facing=(normals[:,2]<-0.12)&(centers[:,2]<-0.5)
+        item_mask=facing & points_inside_polygon(centers[:,[0,1]],item["polygon"])
+        item["source_triangles"]=int(item_mask.sum())
+        remove |= item_mask
+    removed=int(remove.sum())
+    if removed<1000:
+        raise RuntimeError(f"Only {removed} original body triangles matched the side-window apertures")
+    original_faces=body_mesh.faces[remove].copy()
+    glass=trimesh.Trimesh(vertices=body_mesh.vertices.copy(),faces=original_faces,process=False)
+    if len(body_mesh.vertex_normals)==len(body_mesh.vertices):
+        glass.vertex_normals=body_mesh.vertex_normals.copy()
+    glass.remove_unreferenced_vertices()
+    glass.visual=trimesh.visual.texture.TextureVisuals(
+        uv=np.zeros((len(glass.vertices),2),dtype=np.float32),material=material("glass",{}))
+    body_mesh.update_faces(~remove)
+    body_mesh.remove_unreferenced_vertices()
+    return glass, {"window_loops":polygons,"extracted_source_triangles":removed,
+                   "remaining_body_triangles":len(body_mesh.faces)}
+
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
@@ -368,7 +384,11 @@ def main():
             # the full PBR baseColorFactor/metallic/roughness material.
             placeholder_uv=np.zeros((len(outv),2),dtype=np.float32)
             mesh.visual=trimesh.visual.texture.TextureVisuals(uv=placeholder_uv,material=material(kind, textures))
-        if tire_parts:
+        if gid=="desirefx_me_027":
+            body_mesh_for_glazing=mesh
+        elif gid=="desirefx_me_051":
+            frame_mesh_for_glazing=mesh
+        elif tire_parts:
             for suffix,part in tire_parts:
                 part_name=f"{name}_{suffix}"
                 scene.add_geometry(part,geom_name=part_name,node_name=part_name)
@@ -382,7 +402,16 @@ def main():
             "missing_uv_corners":missing,"missing_normal_corners":missing_normals,"invalid_vertices":invalid,
             "bounds":np.array([vv.min(axis=0),vv.max(axis=0)]).round(5).tolist()
         })
-    generated_side_glazing=[]  # Use original source glazing groups; do not fabricate window surfaces.
+    if body_mesh_for_glazing is None or frame_mesh_for_glazing is None:
+        raise RuntimeError("Missing original body shell or side-window frame mesh")
+    original_side_glass, glazing_report = extract_side_glazing_from_body(body_mesh_for_glazing,frame_mesh_for_glazing)
+    scene.add_geometry(body_mesh_for_glazing,geom_name="main_body_shell",node_name="main_body_shell")
+    preview_scene.add_geometry(body_mesh_for_glazing.copy(),geom_name="main_body_shell",node_name="main_body_shell")
+    scene.add_geometry(frame_mesh_for_glazing,geom_name="side_window_frame",node_name="side_window_frame")
+    preview_scene.add_geometry(frame_mesh_for_glazing.copy(),geom_name="side_window_frame",node_name="side_window_frame")
+    scene.add_geometry(original_side_glass,geom_name="original_side_glazing_from_body",node_name="original_side_glazing_from_body")
+    preview_scene.add_geometry(original_side_glass.copy(),geom_name="original_side_glazing_from_body",node_name="original_side_glazing_from_body")
+    generated_side_glazing=[{"name":"original_side_glazing_from_body","triangles":glazing_report["extracted_source_triangles"],"method":"original curved body-shell triangles extracted within source frame loops"}]
     glb=patch_glb_glass_alpha(scene.export(file_type="glb"))
     (OUT/"sonata-all-76-groups.glb").write_bytes(glb)
     preview_glb=patch_glb_glass_alpha(preview_scene.export(file_type="glb"))
@@ -401,7 +430,7 @@ def main():
                         "specular.jpg":"unverified radial reflection map; excluded",
                         },
             "body_paint":"Clean brighter metallic-silver PBR material only; archive contains no verified factory body-paint image."
-        },"mobile_lod_profile":"100% source geometry for every OBJ group; no mesh decimation; original side-door and rear-quarter glazing groups 074/076 use dark opaque tint; group 051 remains the frame; matte dark mirror face; clean silver PBR paint; no white tire decal; Draco compression in CI",
+        },"mobile_lod_profile":"100% source geometry for every OBJ group except the original body triangles reassigned to glass; no mesh decimation; side glass extracted from curved source body surfaces; groups 053/074/076 use dark opaque tint; matte dark mirror face; clean silver PBR paint; no white tire decal; Draco compression in CI",
         "exported_group_count":len(report),"generated_side_glazing":generated_side_glazing,"total_triangles":sum(x["triangles"] for x in report)+sum(x["triangles"] for x in generated_side_glazing),
         "body_length_source_units":float(xmax-xmin),"target_body_length":TARGET_LENGTH,
         "scale":scale,"origin_source_units":origin.tolist(),
@@ -415,7 +444,7 @@ def main():
             "All OBJ groups are included, but object names are not reliable semantic labels.",
             "Four repeated wheel-inner groups 003/009/015/021 receive a darker cast-iron rotor finish. Additional repeated wheel-area groups 004-007, 010-013, 016-019 and 022-025 receive provisional dark brake-hardware / metallic-detail finishes; exact caliper-vs-bracket sub-part identity is not proven by OBJ names.",
             "Groups 062 and 063 are paired mirror-position meshes. Group 062 is the two original oval mirror-face surfaces; group 063 contains the surrounding mirror shell/rim and stalk. The mirror face uses an opaque matte dark material to avoid the previous bright patchy reflection.",
-            "Groups 027, 067 and 075 are painted exterior/roof panels. Group 051 is the original side-window surround/frame. Group 074 contains the original side-door glazing panels and group 076 contains the rear-quarter glazing panels; both receive the dark glass material. Group 053 is retained as its own original geometry and is not used to fabricate glazing.",
+            "Groups 027, 067 and 075 are painted exterior/roof panels. Group 051 is the original side-window surround/frame. The main side-window glass is extracted from the original curved body-shell triangles inside the four source frame loops; no flat replacement panes are fabricated. Group 074 is original side-door glazing, group 076 is rear-quarter glazing, and group 053 is the front-windshield glazing candidate.",
             "No supplied image textures are applied in this pass because their per-part UV mapping is not verified; radial maps previously caused unwanted wheel/surface patterns.",
             "Body paint, cabin, glass, lamps and trim use clean PBR material assignments; body paint is a clean provisional metallic silver, not an original factory texture. Tires remain clean matte black with no sidewall decal; scratch/grunge and unverified radial maps remain excluded.",
             "The original OBJ MTL does not link the supplied images to semantic vehicle parts. No factory texture-to-part mapping is claimed.",
