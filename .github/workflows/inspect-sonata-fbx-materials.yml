@@ -20,7 +20,9 @@ jobs:
           python3 -m pip install --upgrade pillow numpy trimesh xatlas --break-system-packages
       - name: Inspect FBX textures and UV coordinates
         run: python3 tools/inspect_sonata_fbx_materials.py
-      - name: Restore fresh UV atlases on key meshes\n        run: python3 tools/restore_sonata_key_uvs.py\n      - uses: actions/upload-artifact@v4
+      - name: Restore fresh UV atlases on key meshes
+        run: python3 tools/restore_sonata_key_uvs.py
+      - uses: actions/upload-artifact@v4
         with:
           name: sonata-texture-uv-inspection
           path: |
@@ -29,7 +31,8 @@ jobs:
             build/sonata-texture-contact-sheet.jpg
             build/sonata-uv-inspection.gltf
             build/sonata-uv-inspection*.bin
-            build/sonata-fbx-uv-preserved.glb\n            build/sonata-fbx-uv-restored/
+            build/sonata-fbx-uv-preserved.glb
+            build/sonata-fbx-uv-restored/
             build/*.jpg
           if-no-files-found: error
           retention-days: 30
