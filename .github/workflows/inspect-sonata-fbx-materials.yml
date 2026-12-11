@@ -28,6 +28,7 @@ jobs:
             build/sonata-texture-contact-sheet.jpg
             build/sonata-uv-inspection.gltf
             build/sonata-uv-inspection*.bin
+            build/sonata-fbx-uv-preserved.glb
             build/*.jpg
           if-no-files-found: error
           retention-days: 30
