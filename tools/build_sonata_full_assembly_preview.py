@@ -119,7 +119,7 @@ def main():
     preview_glb=preview_scene.export(file_type="glb")
     (OUT/"sonata-all-76-groups-mobile.glb").write_bytes(preview_glb)
     result={
-        "source_obj":obj,"source_group_count":len(groups),
+        "source_obj":obj,"source_group_count":len(groups),"mobile_lod_profile":"body 38%, other parts 20%",
         "exported_group_count":len(report),"total_triangles":sum(x["triangles"] for x in report),
         "body_length_source_units":float(xmax-xmin),"target_body_length":TARGET_LENGTH,
         "scale":scale,"origin_source_units":origin.tolist(),
