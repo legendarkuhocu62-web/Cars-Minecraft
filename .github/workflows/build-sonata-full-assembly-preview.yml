@@ -1,5 +1,5 @@
 name: Build full Sonata assembly preview
-# Rebuild trigger: embed source Toyo tire and brushed-alloy maps in exported GLB materials.
+# Rebuild trigger: use triangle-accurate window cutouts and validated source texture assignments.
 on:
   workflow_dispatch:
   push:
@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: python -m pip install --upgrade pip numpy scipy trimesh fast-simplification pillow
+      - run: python -m pip install --upgrade pip numpy scipy trimesh fast-simplification pillow shapely
       - run: python tools/build_sonata_full_assembly_preview.py
       - name: Compress mobile GLB with Draco
         run: |
