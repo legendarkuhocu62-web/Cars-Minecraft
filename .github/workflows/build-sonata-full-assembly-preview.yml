@@ -1,5 +1,5 @@
 name: Build full Sonata assembly preview
-# Rebuild trigger: higher-contrast silver paint and darker translucent side-window tint.
+# Rebuild trigger: generate filled curved side-window panes from the original frame contours.
 on:
   workflow_dispatch:
   push:
