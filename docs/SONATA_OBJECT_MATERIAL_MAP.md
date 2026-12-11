@@ -54,3 +54,17 @@ This map is based on the untouched OBJ inside `source/Hyundai Sonata 2024 (1).zi
 ## Important limitation
 
 The current poly-mesh experiment deliberately uses placeholder UV coordinates and a single temporary color. It is only a geometry-format compatibility test. This map does not claim that a finished textured Bedrock addon exists yet.
+
+
+## Full assembly export — 11 Dec 2026
+
+A full inspection GLB was exported from all 76 named OBJ groups using one shared coordinate transform, rather than selecting only the previous 16 groups.
+
+- Exported groups: 76 / 76.
+- Exported triangles: 3,570,408.
+- UV-complete groups: 63.
+- 13 groups have no UVs and therefore use fallback color treatment in this inspection export.
+- Longitudinal body-shell length was measured from group `desirefx_me_027` as 4,936.3528 source units and normalized to 16 model units.
+- Shared source origin: X center of the body shell, lowest Y across the source, and center Z of the full source bounds.
+- This is a geometry-completeness inspection export. It does not prove that the rear fascia, front grille, Hyundai emblems, SONATA lettering, lamps, or panel seams are correctly identified or visually finished.
+- It is not yet a Minecraft addon; animation, collision, driving controls, and Bedrock compatibility remain separate work.
