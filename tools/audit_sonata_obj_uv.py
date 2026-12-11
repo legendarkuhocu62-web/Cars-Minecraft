@@ -3,7 +3,6 @@
 import csv, json, zipfile
 from collections import defaultdict
 from pathlib import Path
-import numpy as np
 
 src=Path("source/Hyundai Sonata 2024 (1).zip")
 out=Path("build"); out.mkdir(exist_ok=True)
@@ -36,13 +35,13 @@ with zipfile.ZipFile(src) as z:
 V=verts; T=uvs
 rows=[]
 for name,r in objects.items():
-    ids=np.fromiter(r["vertices"],dtype=np.int64)
-    if len(ids):
-        bmin=V[ids].min(axis=0); bmax=V[ids].max(axis=0); center=(bmin+bmax)/2; size=bmax-bmin
-    else: bmin=bmax=center=size=np.zeros(3)
-    tids=np.fromiter(r["uv_ids"],dtype=np.int64)
-    uvmin=T[tids].min(axis=0) if len(tids) else [None,None]
-    uvmax=T[tids].max(axis=0) if len(tids) else [None,None]
+    ids=list(r["vertices"])
+    if ids:
+        bmin=[min(V[i][a] for i in ids) for a in range(3)]; bmax=[max(V[i][a] for i in ids) for a in range(3)]; center=[(bmin[a]+bmax[a])/2 for a in range(3)]; size=[bmax[a]-bmin[a] for a in range(3)]
+    else: bmin=bmax=center=size=[0.0,0.0,0.0]
+    tids=list(r["uv_ids"])
+    uvmin=[min(T[i][a] for i in tids) for a in range(2)] if tids else [None,None]
+    uvmax=[max(T[i][a] for i in tids) for a in range(2)] if tids else [None,None]
     rows.append({"object":name,"faces":r["face_count"],"unique_vertices":len(ids),"face_corners":r["corners"],"uv_corners":r["uv_corners"],"uv_coverage":round(r["uv_corners"]/r["corners"],5) if r["corners"] else 0,"materials":";".join(f"{k}:{v}" for k,v in r["materials"].items()),"x_min":bmin[0],"y_min":bmin[1],"z_min":bmin[2],"x_max":bmax[0],"y_max":bmax[1],"z_max":bmax[2],"center_x":center[0],"center_y":center[1],"center_z":center[2],"size_x":size[0],"size_y":size[1],"size_z":size[2],"uv_min_u":uvmin[0],"uv_min_v":uvmin[1],"uv_max_u":uvmax[0],"uv_max_v":uvmax[1]})
 rows.sort(key=lambda x:x["object"])
 with (out/"sonata-obj-object-uv-audit.csv").open("w",newline="",encoding="utf-8") as f:
