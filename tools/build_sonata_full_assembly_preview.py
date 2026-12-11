@@ -63,28 +63,16 @@ def load_source_textures(z, names):
         if not path:
             return None
         return Image.open(io.BytesIO(z.read(path))).convert("RGB")
-    tire_src = read_image("Toyo_Proxes_CT01.jpg")
-    tire_decal = None
-    if tire_src is not None:
-        gray = ImageOps.autocontrast(ImageOps.grayscale(tire_src), cutoff=2)
-        gray = ImageEnhance.Contrast(gray).enhance(1.35)
-        decal = ImageOps.invert(gray)
-        tire_decal = Image.merge("RGB", (decal, decal, decal))
-    diffuse = read_image("diffuse.jpg")
-    normal = read_image("normal.jpg")
-    specular = read_image("specular.jpg")
-    mr = None
-    if specular is not None:
-        metal = ImageOps.grayscale(specular)
-        rough = Image.new("L", metal.size, 150)
-        zero = Image.new("L", metal.size, 0)
-        mr = Image.merge("RGB", (zero, rough, metal))
-    return {"tire_sidewall": tire_decal, "rim_diffuse": diffuse,
-            "rim_normal": normal, "rim_mr": mr}
+    # The archive's diffuse/normal/specular images are generic radial brushed
+    # metal maps, not verified per-part factory maps. The Toyo image is a
+    # circular sidewall decal whose UV placement has not been validated.
+    # Do not apply any of them until their UV layouts are proven.
+    return {"tire_sidewall": None, "rim_diffuse": None,
+            "rim_normal": None, "rim_mr": None}
 
 def material(kind, textures):
     colors = {
-        "body": ([145, 158, 170, 255], .28, .42),
+        "body": ([190, 202, 212, 255], .72, .30),
         "cabin": ([34, 38, 42, 255], .04, .86),
         "rim": ([180, 188, 195, 255], .88, .25),
         "tire": ([24, 26, 28, 255], 0.0, .98),
@@ -93,29 +81,25 @@ def material(kind, textures):
         "brake_hardware": ([43, 47, 51, 255], .28, .76),
         "metal_detail": ([155, 162, 168, 255], .82, .34),
         "mirror_housing": ([190, 200, 210, 255], .88, .2),
-        "mirror_glass": ([85, 130, 155, 255], .88, .12),
+        "mirror_glass": ([35, 48, 58, 255], .12, .16),
         "window_trim": ([72, 80, 88, 255], 0.0, .82),
         "glass": ([7, 13, 19, 255], 0.0, .92),
-        "unclassified": ([125, 135, 145, 255], .35, .58),
+        "unclassified": ([92, 101, 110, 255], .18, .62),
     }
     c, m, r = colors[kind]
     if kind == "tire":
         return trimesh.visual.material.PBRMaterial(
-            name="Toyo Proxes sidewall graphic on dark rubber",
-            baseColorFactor=[38, 40, 42, 255],
-            baseColorTexture=textures["tire_sidewall"],
+            name="Clean matte black automotive rubber",
+            baseColorFactor=[24, 26, 28, 255],
             metallicFactor=0.0,
             roughnessFactor=0.96,
         )
     if kind == "rim":
         return trimesh.visual.material.PBRMaterial(
-            name="Brushed alloy rim with source diffuse and normal maps",
-            baseColorFactor=[190, 196, 202, 255],
-            baseColorTexture=textures["rim_diffuse"],
-            normalTexture=textures["rim_normal"],
-            metallicRoughnessTexture=textures["rim_mr"],
-            metallicFactor=0.9,
-            roughnessFactor=0.3,
+            name="Clean silver alloy wheel finish (no unverified radial maps)",
+            baseColorFactor=[190, 198, 205, 255],
+            metallicFactor=0.78,
+            roughnessFactor=0.32,
         )
     if kind == "glass":
         return trimesh.visual.material.PBRMaterial(
@@ -263,16 +247,17 @@ def main():
     result={
         "source_obj":obj,"source_group_count":len(groups),
         "source_texture_policy":{
-            "applied":{"Toyo_Proxes_CT01.jpg":"four tire groups only; white page converted to dark rubber with subdued sidewall lettering",
-                       "diffuse.jpg":"four alloy rim groups",
-                       "normal.jpg":"four alloy rim groups",
-                       "specular.jpg":"converted to glTF metallic-roughness map for four alloy rim groups"},
+            "applied":{},
             "excluded":{"Scratches.jpg":"user requested no scratches",
-                        "ottone_big_s.jpg":"grunge/scratch-like map; excluded for a clean finish",
+                        "ottone_big_s.jpg":"scratch/grunge-like map; excluded",
                         "number.jpg":"foreign Greek plate artwork; not applied",
                         "unnamed.jpg":"foreign UK plate artwork; not applied",
-                        "bump.jpg":"not layered over the supplied normal map"},
-            "diffuse_and_surface_maps_not_used_on_body":"The supplied radial pattern is a brushed-metal map, not a factory body-paint texture."
+                        "bump.jpg":"unverified radial map; excluded",
+                        "diffuse.jpg":"unverified radial brushed-metal pattern; excluded to prevent spoke-like artifacts",
+                        "normal.jpg":"unverified radial normal map; excluded to prevent false surface relief",
+                        "specular.jpg":"unverified radial reflection map; excluded",
+                        "Toyo_Proxes_CT01.jpg":"sidewall decal UV placement not verified; not stretched over tire"},
+            "body_paint":"Clean silver PBR material only; archive contains no verified factory body-paint image."
         },"mobile_lod_profile":"100% source geometry for every OBJ group; no mesh decimation; original side-window pane meshes retained; visible silver PBR body paint, translucent glazing, dark window dividers; Draco compression in CI",
         "exported_group_count":len(report),"total_triangles":sum(x["triangles"] for x in report),
         "body_length_source_units":float(xmax-xmin),"target_body_length":TARGET_LENGTH,
@@ -288,8 +273,9 @@ def main():
             "Four repeated wheel-inner groups 003/009/015/021 receive a darker cast-iron rotor finish. Additional repeated wheel-area groups 004-007, 010-013, 016-019 and 022-025 receive provisional dark brake-hardware / metallic-detail finishes; exact caliper-vs-bracket sub-part identity is not proven by OBJ names.",
             "Groups 062 and 063 are paired mirror-position meshes; 063 is assigned the housing finish and 062 a provisional reflective mirror-glass finish. Their exact sub-part boundaries remain to be confirmed in the Android viewer.",
             "Groups 027, 067 and 075 are kept as painted exterior/roof panels, never glass. Group 051 contains the original paired side-window glazing meshes and is assigned the tinted glass material. Groups 053 and 076 remain rear and front windshield glazing candidates. Group 074 is dark window divider/trim.",
-            "Body paint, cabin, glass, lamps and trim use clean material assignments; the supplied radial diffuse/normal/specular set is used only on alloy rims and the Toyo graphic only on tire sidewalls.",
-            "The original OBJ MTL does not link the supplied images to semantic vehicle parts. Texture assignments are deliberate manual assignments, not recovered factory material slots.",
+            "No supplied image textures are applied in this pass because their per-part UV mapping is not verified; radial maps previously caused unwanted wheel/surface patterns.",
+            "Body paint, cabin, glass, lamps and trim use clean PBR material assignments; body paint is a provisional silver material, not an original factory texture.",
+            "The original OBJ MTL does not link the supplied images to semantic vehicle parts. No factory texture-to-part mapping is claimed.",
             "This is a full-assembly inspection GLB, not a Minecraft addon.",
             "The original source ZIP is read-only."
         ]
