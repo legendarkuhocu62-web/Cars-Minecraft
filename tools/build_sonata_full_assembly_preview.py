@@ -220,10 +220,10 @@ def points_inside_polygon(points, polygon):
         inside ^= ((y1>y)!=(y2>y)) & (x < (x2-x1)*(y-y1)/(y2-y1+1e-20)+x1)
     return inside
 
-def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
+def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh, windshield_mesh):
     """Build front/rear door glass between original upper frame curves and lower door-edge curves."""
     from collections import defaultdict
-    from scipy.spatial import Delaunay
+    from scipy.spatial import Delaunay, ConvexHull
     from scipy.interpolate import RBFInterpolator
     from shapely import Polygon, polygons as shapely_polygons, intersects as shapely_intersects
 
@@ -388,6 +388,30 @@ def build_side_glazing_from_body_and_frame(body_mesh, frame_mesh, roof_mesh):
             cut_polygon=cut_center+(polygon-cut_center)*1.035
             mark_aperture_intersections(body_mesh,remove,side,cut_polygon)
             mark_aperture_intersections(roof_mesh,remove_roof,side,cut_polygon)
+    # The original front-windshield mesh is a real curved glass surface.
+    # Its X/Z footprint identifies the matching cover triangles in the roof
+    # outer panel; limit the cut to the windshield's Y band so the roof crown
+    # and hood remain intact.
+    wind_v=np.asarray(windshield_mesh.vertices,dtype=np.float64)
+    wind_xz=wind_v[:,[0,2]]
+    hull=ConvexHull(wind_xz)
+    wind_outline=wind_xz[hull.vertices]
+    wind_center=wind_outline.mean(axis=0)
+    wind_outline=wind_center+(wind_outline-wind_center)*1.02
+    wind_poly=Polygon(wind_outline)
+    roof_tri3=roof_mesh.vertices[roof_mesh.faces]
+    roof_tri2=roof_tri3[:,:,[0,2]]
+    roof_tri_min=roof_tri2.min(axis=1); roof_tri_max=roof_tri2.max(axis=1)
+    wind_min=np.asarray(wind_poly.bounds[:2]); wind_max=np.asarray(wind_poly.bounds[2:])
+    roof_y=roof_tri3[:,:,1].mean(axis=1)
+    y_min=float(wind_v[:,1].min())-0.10
+    y_max=float(wind_v[:,1].max())+0.10
+    wind_bbox=np.all(roof_tri_max>=wind_min,axis=1)&np.all(roof_tri_min<=wind_max,axis=1)
+    wind_candidates=np.flatnonzero((roof_y>=y_min)&(roof_y<=y_max)&wind_bbox)
+    if len(wind_candidates):
+        wind_hits=np.asarray(shapely_intersects(shapely_polygons(roof_tri2[wind_candidates]),wind_poly),dtype=bool)
+        remove_roof[wind_candidates[wind_hits]]=True
+
     removed=int(remove.sum())
     removed_roof=int(remove_roof.sum())
     if removed:
@@ -453,6 +477,7 @@ def main():
     frame_mesh_for_glazing=None
     body_mesh_for_glazing=None
     roof_mesh_for_glazing=None
+    windshield_mesh_for_cut=None
     for gid, polygons in groups.items():
         if not polygons: continue
         lookup={}; outv=[]; outuv=[]; outvn=[]; faces=[]; missing=0; missing_normals=0; invalid=0
@@ -533,6 +558,8 @@ def main():
             frame_mesh_for_glazing=mesh
         elif gid=="desirefx_me_067":
             roof_mesh_for_glazing=mesh
+        elif gid=="desirefx_me_053":
+            windshield_mesh_for_cut=mesh
         elif tire_parts:
             for suffix,part in tire_parts:
                 part_name=f"{name}_{suffix}"
@@ -547,9 +574,9 @@ def main():
             "missing_uv_corners":missing,"missing_normal_corners":missing_normals,"invalid_vertices":invalid,
             "bounds":np.array([vv.min(axis=0),vv.max(axis=0)]).round(5).tolist()
         })
-    if body_mesh_for_glazing is None or frame_mesh_for_glazing is None or roof_mesh_for_glazing is None:
-        raise RuntimeError("Missing original body shell, roof outer panel or side-window frame mesh")
-    side_glass_panes,body_mesh_for_glazing,roof_mesh_for_glazing,glazing_report=build_side_glazing_from_body_and_frame(body_mesh_for_glazing,frame_mesh_for_glazing,roof_mesh_for_glazing)
+    if body_mesh_for_glazing is None or frame_mesh_for_glazing is None or roof_mesh_for_glazing is None or windshield_mesh_for_cut is None:
+        raise RuntimeError("Missing original body shell, roof outer panel, side-window frame or front windshield mesh")
+    side_glass_panes,body_mesh_for_glazing,roof_mesh_for_glazing,glazing_report=build_side_glazing_from_body_and_frame(body_mesh_for_glazing,frame_mesh_for_glazing,roof_mesh_for_glazing,windshield_mesh_for_cut)
     scene.add_geometry(body_mesh_for_glazing,geom_name="main_body_shell",node_name="main_body_shell")
     preview_scene.add_geometry(body_mesh_for_glazing.copy(),geom_name="main_body_shell",node_name="main_body_shell")
     scene.add_geometry(roof_mesh_for_glazing,geom_name="roof_outer_panel",node_name="roof_outer_panel")
