@@ -17,6 +17,25 @@ jobs:
           python-version: "3.11"
       - run: python -m pip install --upgrade pip numpy scipy trimesh fast-simplification
       - run: python tools/build_sonata_full_assembly_preview.py
+      - name: Compress mobile GLB with Draco
+        run: |
+          npm install --global @gltf-transform/cli
+          gltf-transform draco build/sonata-full-assembly/sonata-all-76-groups-mobile-raw.glb build/sonata-full-assembly/sonata-all-76-groups-mobile.glb
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          out = Path("build/sonata-full-assembly")
+          glb = out / "sonata-all-76-groups-mobile.glb"
+          report_path = out / "sonata-all-groups-report.json"
+          report = json.loads(report_path.read_text())
+          report["mobile_lod_bytes"] = glb.stat().st_size
+          report["mobile_lod_compression"] = "Draco"
+          report["mobile_lod_under_25mb"] = glb.stat().st_size <= 25 * 1024 * 1024
+          report_path.write_text(json.dumps(report, indent=2))
+          print(f"Final mobile GLB: {glb.stat().st_size / 1024 / 1024:.2f} MiB")
+          if glb.stat().st_size > 25 * 1024 * 1024:
+              raise SystemExit("Mobile GLB exceeds 25 MiB limit")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: sonata-full-assembly-preview
