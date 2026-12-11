@@ -4,7 +4,7 @@ import json, zipfile, struct, io
 from pathlib import Path
 import numpy as np
 import trimesh
-from PIL import Image, ImageOps, ImageEnhance
+from PIL import Image, ImageOps, ImageEnhance, ImageDraw
 
 SRC = Path("source/Hyundai Sonata 2024 (1).zip")
 OUT = Path("build/sonata-full-assembly")
