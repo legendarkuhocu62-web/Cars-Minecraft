@@ -10,6 +10,12 @@ OUT = Path("build/sonata-full-assembly")
 TARGET_LENGTH = 16.0
 KNOWN = {
     "desirefx_me_027": ("main_body_shell", "body"),
+    # Four matching circular wheel-inner meshes (~317.5 x 317.5 x 55.4 source
+    # units). Treat as brake-rotor candidates: cast-iron steel, not body gray.
+    "desirefx_me_003": ("brake_rotor_1", "brake_rotor"),
+    "desirefx_me_009": ("brake_rotor_2", "brake_rotor"),
+    "desirefx_me_015": ("brake_rotor_3", "brake_rotor"),
+    "desirefx_me_021": ("brake_rotor_4", "brake_rotor"),
     "desirefx_me_054": ("interior_candidate", "cabin"),
     "desirefx_me_028": ("rim_1", "rim"),
     "desirefx_me_031": ("rim_2", "rim"),
@@ -26,6 +32,8 @@ def material(kind):
         "cabin": ([34, 38, 42, 255], .04, .86),
         "rim": ([180, 188, 195, 255], .88, .25),
         "tire": ([24, 26, 28, 255], 0.0, .98),
+        # Neutral dark cast iron rotor finish: metallic steel, moderately rough.
+        "brake_rotor": ([105, 111, 116, 255], .78, .52),
         "unclassified": ([125, 135, 145, 255], .35, .58),
     }
     c, m, r = colors[kind]
@@ -141,6 +149,7 @@ def main():
         "mobile_lod_policy":{"all_groups_ratio":1.0,"method":"preserve every source triangle and vertex; preserve source vertex normals; opaque provisional PBR materials; Draco compression only; no geometric simplification","source_master_modified":False},
         "limitations":[
             "All OBJ groups are included, but object names are not reliable semantic labels.",
+            "Four repeated wheel-inner groups 003/009/015/021 receive a neutral cast-iron brake-rotor candidate material; exact rotor-vs-hub sub-part separation is not available in the source grouping.",
             "Preview uses opaque provisional PBR materials; original OBJ MTL has no linked texture maps, so final factory paint and glass materials still require texture recovery and part identification.",
             "This is a full-assembly inspection GLB, not a Minecraft addon.",
             "The original source ZIP is read-only."
