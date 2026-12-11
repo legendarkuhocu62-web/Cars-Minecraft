@@ -1,5 +1,5 @@
 name: Build full Sonata assembly preview
-# Rebuild trigger: apply Toyo sidewall and alloy surface maps; keep all finishes clean without scratches.
+# Rebuild trigger: install Pillow for source texture processing; apply Toyo sidewall and alloy maps without scratches.
 on:
   workflow_dispatch:
   push:
@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: python -m pip install --upgrade pip numpy scipy trimesh fast-simplification
+      - run: python -m pip install --upgrade pip numpy scipy trimesh fast-simplification pillow
       - run: python tools/build_sonata_full_assembly_preview.py
       - name: Compress mobile GLB with Draco
         run: |
