@@ -607,6 +607,13 @@ def main():
         kind=KNOWN.get(gid,("","unclassified"))[1]
         name=KNOWN.get(gid,(gid,kind))[0]
         mesh=trimesh.Trimesh(vertices=vv,faces=np.asarray(faces),process=False)
+        # The source divider/frame strips (group 074) sit almost coplanar
+        # with the glazing surfaces. Keep their factory shape and normals,
+        # but move each side's trim outward by 20 mm so it remains visible
+        # over the dark glass instead of disappearing into the pane.
+        if gid == "desirefx_me_074":
+            side_sign=np.where(mesh.vertices[:,2] >= 0.0, 1.0, -1.0)
+            mesh.vertices[:,2] += side_sign * (0.020 * scale)
         # Preserve the source OBJ vertex normals. Recomputing them as flat or
         # averaged normals was making large curved panels (especially roof and glass)
         # look rippled even when their source geometry was intact.
